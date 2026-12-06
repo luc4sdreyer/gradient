@@ -217,6 +217,8 @@ Three rules keep the act from sagging:
 
 The next prototype should be the winter plus the Spring chapter (problems 1 to 5): about an hour of play that tests whether designing networks is as satisfying as placing the line was, before any of the economy is built.
 
+**Built, December 2026.** Decision: the spring pays in Insight only (proofs, and citations from proved problems as the idle income); signal, contracts, compute and credibility wait for the Industry chapter. Problems: XOR, Rings, Two moons, Spiral, Checkerboard. The player sets the units in each layer (a second layer is research), the learning rate, new starting weights and a Train switch; buys more data and faster workstations. A problem is proved when test accuracy holds its target over 5 checks 2 s apart; the elegance bonus is ×2 at par, falling as the network grows, and a leaner proof later pays the difference. Training is real full-batch backprop in the page (no simulation yet). The bot takes about 36 minutes from XOR learned to Checkerboard proved. Early stopping, hands-on labelling and the compute slider are not in it.
+
 **Implementation notes:**
 
 - **2D problems use real training.** A small network (two layers of up to 16 units) trains at full frame rate in plain JavaScript; TensorFlow Playground shows it can be done in a browser. No library is needed.
@@ -243,6 +245,7 @@ The next prototype should be the winter plus the Spring chapter (problems 1 to 5
   - [ ] Try it and see how it feels?
 - [ ] **Does the winter choice (vision first or sequences first) earn its place,** or should the order be fixed for the first run?
   - [ ] I don't understand.
+  - [x] Explained: one choice mid-winter would have decided whether images (problems 6–8) or sequences (9–10) come first. Decision: drop it; the order is fixed for the first run, and branching waits for the runs after the ending.
 - [ ] **How does Act 1 grow to 1 hour 45?** The Act 0–1 expansion needs its own pass before Act 2 can be tuned against it.
   - [ ] Act 1 still very rough, the basic shape is there but it still needs a lot of work. It automates much to fast.
 - [ ] **What does run 2 change after the ending?** Alignment branch, alternate history or both; this decides how the Insight perks are rebuilt.

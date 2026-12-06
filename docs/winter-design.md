@@ -117,5 +117,5 @@ Each step automates part of what the player was doing, ending with backprop doin
 ### What changes in the prototype
 
 - XOR's blobs are a little tighter (spread 0.14, was 0.17), so its two blue corners can each be separated from the red points with a margin like the island's and the L's.
-- The state gains a blame list per hand-wired network, so the save moves to `gradient-proto-v8`.
+- The state gains a blame list per hand-wired network, so the save moves up a version (`gradient-proto-v9` after merging the spring).
 - The bot reads each problem, then paints the blame its known wiring implies, as it used to set the known lines.

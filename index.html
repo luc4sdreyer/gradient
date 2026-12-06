@@ -35,7 +35,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 <header class="top">
   <h1>Gradient</h1>
   <p class="era" id="era">Act 0 · Threshold logic, 1943</p>
-  <p id="runl">Prototype of Acts 0–1 and the winter</p>
+  <p id="runl">Prototype of Acts 0–1, the winter and Act 2’s first chapter</p>
 </header>
 
 <style>
@@ -79,6 +79,13 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .dial input{width:100%;min-height:32px;accent-color:var(--ink)}
 .errw canvas{display:block;width:100%;height:48px;border-radius:6px;background:var(--scr)}
 .errw small{color:var(--mute);font-size:13px}
+.bar.test{background:var(--scr);box-shadow:inset 0 0 0 1.5px var(--line)}
+.bar.test i{background:transparent;box-shadow:inset 0 0 0 2.5px var(--ink)}
+.bar.test em{display:block;background:var(--ink)}
+#testw[hidden],.unit[hidden],.step[hidden]{display:none}
+.step{display:inline-flex;align-items:center;gap:6px}
+.step .chip{min-width:44px;padding:8px 0;font-weight:800}
+.step b{min-width:1.6em;text-align:center;font-size:18px}
 </style>
 <main class="wrap">
 <section class="stage" aria-label="Neuron input field">
@@ -91,9 +98,10 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <div class="ctl">
     <button class="fire" id="fire">Fire<small>one sample</small></button>
     <div><div class="mlab"><span id="acclab">Accuracy on this dataset</span><b class="num" id="acc">0%</b></div><div class="bar"><i id="accbar"></i><em id="cap"></em></div>
-      <div id="stkw"><div class="mlab stk"><span>Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
+      <div id="testw" hidden><div class="mlab stk"><span id="testlab">Test accuracy · the hollow points</span><b class="num" id="testacc">0%</b></div><div class="bar test"><i id="testbar"></i><em id="tcap"></em></div></div>
+      <div id="stkw"><div class="mlab stk"><span id="stklab">Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
   </div>
-  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="rules" class="tools combs" hidden><span>Rule</span><button class="chip" data-r="ptron" aria-pressed="true">Perceptron</button><button class="chip" data-r="lms" aria-pressed="false">Widrow–Hoff</button></span><span id="blame" class="tools combs" hidden></span><span id="dss" class="tools combs"></span></div>
+  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="rules" class="tools combs" hidden><span>Rule</span><button class="chip" data-r="ptron" aria-pressed="true">Perceptron</button><button class="chip" data-r="lms" aria-pressed="false">Widrow–Hoff</button></span><span id="blame" class="tools combs" hidden></span><span id="design" class="tools combs" hidden><span class="step"><span>Layer 1</span><button class="chip" data-l="1" data-step="-1" aria-label="One unit fewer in layer 1">−</button><b class="num" id="l1n">2</b><button class="chip" data-l="1" data-step="1" aria-label="One unit more in layer 1">+</button></span><span class="step" id="l2w"><span>Layer 2</span><button class="chip" data-l="2" data-step="-1" aria-label="One unit fewer in layer 2">−</button><b class="num" id="l2n">0</b><button class="chip" data-l="2" data-step="1" aria-label="One unit more in layer 2">+</button></span><button class="chip" id="neww">New weights</button></span><span id="dss" class="tools combs"></span></div>
   <div class="dial" id="dial" hidden>
     <label for="eta"><span>Learning rate</span><b class="num" id="etav">0.03</b></label>
     <input type="range" id="eta" min="-3.5" max="0.48" step="0.02" value="-1.52" aria-describedby="errlab">
@@ -138,7 +146,8 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .log li:first-child{border-color:var(--red)}
 </style>
 <section class="side" aria-label="Lab panel">
-  <svg class="unit" viewBox="0 0 360 120" role="img" aria-label="Threshold unit: two weighted inputs, a bias, a sum and a threshold lamp">
+  <svg class="unit" id="netsvg" viewBox="0 0 360 120" role="img" aria-label="The network: two inputs, the hidden layers and the output. Each connection is red for a positive weight and blue for a negative one, thicker the larger it is" hidden></svg>
+  <svg class="unit" id="unitsvg" viewBox="0 0 360 120" role="img" aria-label="Threshold unit: two weighted inputs, a bias, a sum and a threshold lamp">
     <circle cx="28" cy="34" r="16" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="28" y="39" text-anchor="middle">x₁</text>
     <circle cx="28" cy="88" r="16" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="28" y="93" text-anchor="middle">x₂</text>
     <line id="c1" x1="44" y1="34" x2="176" y2="58" stroke="var(--red)" stroke-width="4" stroke-linecap="round"/>
@@ -191,8 +200,9 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <label class="jump">Jump to <select id="jump"><option value="">choose a stage</option>
     <option value="and">AND</option><option value="or">OR</option><option value="nand">NAND</option><option value="cloud">Cloud</option><option value="gap">Narrow gap</option><option value="drift">Drift</option>
     <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="rival">The rival rule (Act 1, ch. 2)</option><option value="promise">The promise (Act 1, ch. 3)</option><option value="demo">Navy demonstration</option><option value="after">After the demonstration</option>
-    <option value="winter">The winter: XOR by hand</option><option value="island">Island</option><option value="ell">L</option><option value="backprop">Ready for backprop</option></select></label>
-  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addhype">Hype +5</button><button class="chip" id="addins">Insight +100</button>
+    <option value="winter">The winter: XOR by hand</option><option value="island">Island</option><option value="ell">L</option><option value="backprop">Ready for backprop</option>
+    <option value="spring">Act 2: XOR learned</option><option value="rings">Rings</option><option value="moons">Two moons</option><option value="spiral">Spiral</option><option value="checker">Checkerboard</option></select></label>
+  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addhype">Hype +5</button><button class="chip" id="addins">Insight ×10</button>
   <button class="chip" id="wipe">Wipe save</button>
   <span id="saved"></span>
 </footer>

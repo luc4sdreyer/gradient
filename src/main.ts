@@ -1,7 +1,7 @@
 /* Gradient page: canvas drawing, pointer input, panel rendering, the frame loop and saving.
    All game rules live in core.ts. */
 import * as C from './core.ts';
-import type { DatasetId, Net, State, UpgradeId, Vec2, Weights } from './core.ts';
+import type { DatasetId, Net, SpringId, State, UpgradeId, Vec2, Weights } from './core.ts';
 import { jumpState, type Stage } from './playtest.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -54,6 +54,20 @@ const MSG: Record<string, string> = {
   r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which unit a mistake belongs to: wrong points now show that unit’s number.',
   r_werbos: '1974. Paul Werbos’s PhD thesis proposes training networks by propagating errors backwards through them. Hardly anyone reads it, but a graduate student does: they fire samples all day, and each mistake now takes its own blame.',
   r_rumel: '1986. Rumelhart, Hinton and Williams publish “Learning representations by back-propagating errors” in Nature. Smooth units replace the hard threshold, and blame flows back to every unit at once. Watch.',
+  spring: 'From here on you never set a weight. You design the network: how many units, how many layers, how fast it learns, what it learns from. A result counts only on points it has never trained on, the hollow ones.',
+  ws: 'A faster workstation on the desk. Backprop gets through more passes over the data every second.',
+  p_rings: 'Rings: a red disc inside a blue ring. Each hidden unit is still a line, and lines alone cannot close a loop. Their combination can.',
+  p_moons: 'Two moons, from a handful of measurements. Watch the gap between training and test accuracy.',
+  data: 'More data collected: every problem’s training set doubles. Memorising gets harder, so generalising gets easier.',
+  r_deep: 'A second hidden layer. Its units take the first layer’s lines as inputs and combine them into shapes.',
+  p_spiral: 'The spiral, a favourite of the connectionist workshops: two arms wound round each other.',
+  p_checker: 'The checkerboard: nine squares and a lot of corners to bend.',
+  pv_xor: 'XOR proved on held-out points. The paper is out, and citations will trickle in for as long as anyone reads it. Rings is for sale.',
+  pv_rings: 'Rings proved: enough lines, combined, bend into a loop. Two moons is for sale.',
+  pv_moons: 'Two moons proved. More data, not a bigger network, closed the gap between training and test. The second hidden layer and the spiral are for sale.',
+  pv_spiral: 'Spiral proved. A second layer of units builds shapes out of lines; depth does what width does slowly. The checkerboard is for sale.',
+  pv_checker: 'Checkerboard proved. Networks trained by backprop can learn shapes nobody drew for them. Industry is starting to notice.',
+  newsreel2: 'Newsreel, 1987: “The electronic brain is back, and this time it has a hidden layer. Its makers say it is not hiding anything.”',
   jump: '',
 };
 
@@ -64,6 +78,9 @@ let speed = 1;
 let sig = '', psig = '';
 let last = performance.now();
 let flash: { i: number; t: number }[] = [];
+/** when the network diagram was last drawn */
+let netT = 0;
+const now = () => performance.now();
 
 const BEST_HINT = (mg: ReturnType<typeof C.margin>): string =>
   !mg ? 'Solved.' : mg.ratio > 0.97 ? 'Solved, with the widest possible margin.' : 'Solved. Centre the line in the gap to widen the margin.';
@@ -87,7 +104,7 @@ const fmt = (n: number): string => {
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v8';
+const SAVE_KEY = 'gradient-proto-v9';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -142,10 +159,11 @@ function cut(w: Weights): { poly: Vec2[]; ends: Vec2[] } {
 }
 const negate = (w: Weights): Weights => [-w[0], -w[1], -w[2]];
 
-/* the lines you can move: the single unit in the lab, the hidden units of a hand-wired network in the winter */
+/* the lines on the plot: the single unit in the lab, the hidden units of a network after it */
 const curNet = (): Net | null => C.net(S);
 const units = (): Weights[] => curNet()?.h ?? [S.w];
 const editable = (): boolean => !S.scene && S.phase === 'lab' && C.rule(S) === 0;
+const spring = (): boolean => S.phase === 'spring';
 function setLine(_i: number, w: Weights): void {
   S.w = w;
 }
@@ -271,8 +289,27 @@ function draw(): void {
   // samples: grey rings for hidden labels, red dots and blue squares, circled when wrong
   const now = performance.now();
   flash = flash.filter(f => now - f.t < 500);
-  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {}, bl = blaming(), hints: [number, number, number][] = [];
-  C.DATA[S.ds].forEach((p, i) => {
+  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {}, bl = blaming(), hints: [number, number, number][] = [], sp = spring() && C.isSpringId(S.ds);
+  // the spring: training points filled, held-out test points hollow
+  if (sp) {
+    for (const p of C.TEST[S.ds as SpringId]) {
+      const [a, b] = toPx(p.x, p.y, g);
+      if (C.predict(S, p) !== p.t) {
+        cx.beginPath();
+        cx.arc(a, b, 9, 0, 7);
+        cx.strokeStyle = I;
+        cx.lineWidth = 1.5;
+        cx.stroke();
+      }
+      cx.strokeStyle = p.t > 0 ? R : Bl;
+      cx.lineWidth = 1.75;
+      cx.beginPath();
+      if (p.t > 0) cx.arc(a, b, 4.5, 0, 7);
+      else cx.rect(a - 4, b - 4, 8, 8);
+      cx.stroke();
+    }
+  }
+  C.points(S).forEach((p, i) => {
     const [a, b] = toPx(p.x, p.y, g);
     if (!C.known(S, i)) {
       cx.beginPath();
@@ -310,6 +347,9 @@ function draw(): void {
       cx.arc(a, b, 4.5, 0, 7);
       cx.fillStyle = R;
       cx.fill();
+    } else if (sp) {
+      cx.fillStyle = Bl;
+      cx.fillRect(a - 4, b - 4, 8, 8);
     } else {
       cx.strokeStyle = Bl;
       cx.lineWidth = 2;
@@ -478,9 +518,10 @@ cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('lostpointercapture', endDrag);
 
-/* chapter cards: the end of Act 1, and backprop learning XOR */
-let card: 'act1' | 'thaw' | null = null;
-function showCard(kind: 'act1' | 'thaw'): void {
+/* chapter cards: the end of Act 1, backprop learning XOR, and the end of the spring */
+type Card = 'act1' | 'thaw' | 'spring';
+let card: Card | null = null;
+function showCard(kind: Card): void {
   card = kind;
   const solved = C.LADDER.filter(k => S.solved[k]).length;
   if (kind === 'act1') {
@@ -490,11 +531,18 @@ function showCard(kind: 'act1' | 'thaw'): void {
     $('endok').textContent = 'Enter the AI Winter';
     $('endalt').textContent = 'Not yet';
     $('endalt').hidden = false;
-  } else {
+  } else if (kind === 'thaw') {
     const n = S.nets.xor;
     $('endh').textContent = 'Backpropagation, 1986';
-    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter deciding which unit was to blame for each mistake; backprop works it out for every unit and every point at once.</p><p>Act 2 starts here: you stop placing lines and start designing networks. That act isn’t in this prototype yet.</p>`;
+    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter deciding which unit was to blame for each mistake; backprop works it out for every unit and every point at once.</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
     $('endstats').textContent = `The winter: ${minutes(S.t - (S.winterAt ?? S.t))}`;
+    $('endok').textContent = 'Start designing';
+    $('endalt').hidden = true;
+  } else {
+    const lean = C.SPRING_LADDER.filter(k => (S.proved[k] ?? 99) <= C.SPRING[k].par).length;
+    $('endh').textContent = 'The spring, 1986–1990';
+    $('endbody').innerHTML = '<p>Five problems, each proved on points the network never saw. Backprop trains; you design. Industry is starting to call: the post office wants its zip codes read.</p><p>That chapter isn’t in this prototype yet. Keep playing to prove the problems with leaner networks: each unit saved pays.</p>';
+    $('endstats').textContent = `The spring: ${minutes(S.t - (S.winterAt ?? S.t))} since the winter began · ${lean} of ${C.SPRING_LADDER.length} proved at par · ${fmt(C.citations(S))} Insight a second from citations`;
     $('endok').textContent = 'Keep playing';
     $('endalt').hidden = true;
   }
@@ -550,23 +598,55 @@ function drawErr(): void {
   const g = c.getContext('2d')!;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  // log scale from 0.1 to 100: a settled rule sits low, a runaway one hits the top
-  const y = (e: number) => h - 3 - ((Math.log10(Math.max(0.1, Math.min(100, e))) + 1) / 3) * (h - 6);
+  /* log scales. Widrow–Hoff's squared error, 0.1 to 100: a settled rule sits low, a runaway one
+     hits the top. Backprop's loss, 0.003 to 3, with a guide at a coin toss's loss (ln 2). */
+  const [lo, hi, guide] = spring() ? [-2.5, 0.5, Math.LN2] : [-1, 2, 1];
+  const y = (e: number) => h - 3 - ((Math.min(hi, Math.max(lo, Math.log10(Math.max(1e-9, e)))) - lo) / (hi - lo)) * (h - 6);
   g.strokeStyle = col('--line');
   g.lineWidth = 1;
   g.beginPath();
-  g.moveTo(0, y(1));
-  g.lineTo(w, y(1));
+  g.moveTo(0, y(guide));
+  g.lineTo(w, y(guide));
   g.stroke();
   g.strokeStyle = col('--ink');
   g.lineWidth = 2;
   g.beginPath();
+  let pen = false;
   errs.forEach((e, i) => {
     const x = (i / 119) * w;
-    if (i) g.lineTo(x, y(e));
-    else g.moveTo(x, y(e));
+    if (!Number.isFinite(e)) pen = false;
+    else if (pen) g.lineTo(x, y(e));
+    else {
+      g.moveTo(x, y(e));
+      pen = true;
+    }
   });
   g.stroke();
+}
+
+/** the network diagram in the panel: inputs, hidden layers, output; each connection red for a
+    positive weight and blue for a negative one, thicker the larger it is */
+function renderNet(n: Net): void {
+  const layers = [2, n.h.length, ...(n.h2 ? [n.h2.length] : []), 1];
+  const xs = layers.length === 3 ? [28, 160, 322] : [28, 120, 220, 322];
+  const ys = (k: number) => {
+    const gap = Math.min(30, 104 / k);
+    return Array.from({ length: k }, (_, i) => 60 + (i - (k - 1) / 2) * gap);
+  };
+  const pos = layers.map((k, l) => ys(k).map(y => [xs[l]!, y] as const));
+  const ws: number[][][] = [n.h.map(w => [w[0], w[1]]), ...(n.h2 ? [n.h2.map(w => w.slice(0, -1))] : []), [n.o.slice(0, -1)]];
+  let lines = '';
+  ws.forEach((W, l) => W.forEach((row, j) => row.forEach((v, i) => {
+    const [x1, y1] = pos[l]![i]!, [x2, y2] = pos[l + 1]![j]!;
+    lines += `<line x1="${x1}" y1="${y1.toFixed(1)}" x2="${x2}" y2="${y2.toFixed(1)}" stroke="var(--${v >= 0 ? 'red' : 'blue'})" stroke-width="${Math.max(0.5, Math.min(5, Math.abs(v) * 1.2)).toFixed(2)}" stroke-opacity=".7"/>`;
+  })));
+  let dots = '';
+  pos.forEach((col, l) => {
+    const r = l === 0 || l === pos.length - 1 ? 14 : Math.max(3, Math.min(10, 40 / col.length));
+    for (const [x, y] of col) dots += `<circle cx="${x}" cy="${y.toFixed(1)}" r="${r}" fill="var(--scr)" stroke="var(--ink)" stroke-width="2"/>`;
+  });
+  const lab = `<text x="28" y="${(pos[0]![0]![1] + 5).toFixed(1)}" text-anchor="middle">x₁</text><text x="28" y="${(pos[0]![1]![1] + 5).toFixed(1)}" text-anchor="middle">x₂</text>`;
+  $('netsvg').innerHTML = lines + dots + lab;
 }
 
 function renderUps(): void {
@@ -577,7 +657,7 @@ function renderUps(): void {
     return `<button class="up${u.once ? ' key' : ''}" data-u="${u.id}" aria-disabled="${!ok || !!S.scene}"><b>${u.name}${lv}</b><small>${u.desc}</small><span class="c">${price}</span></button>`;
   }).join('') +
     (S.scene ? '<p class="lockmsg">Everything is frozen while the Navy watches.</p>'
-      : S.phase === 'spring' ? '<p class="lockmsg">Nothing to buy: backprop is doing the work.</p>' : '');
+      : spring() && !ups.length ? '<p class="lockmsg">Nothing to buy yet: prove a problem to publish it.</p>' : '');
   document.querySelector('main')!.classList.toggle('locked', !!S.scene);
   $('ins').hidden = !(S.wall && S.phase === 'lab');
 }
@@ -591,7 +671,7 @@ function renderDs(): void {
   const L = C.chips(S), lab = S.phase === 'lab';
   // labelled like the Rule and Output groups: datasets in the lab, problems in the winter and spring
   $('dss').innerHTML = L.length > 1 || (L.length && !L.includes(S.ds))
-    ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
+    ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${C.done(S, d) ? ' ✓' : ''}</button>`).join('')
     : '';
 }
 /** the blame brushes: one per unit of the current winter network, and Nobody to erase */
@@ -610,8 +690,18 @@ function renderBlame(): void {
 const HINT = {
   lab: 'You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind.',
   winter: 'Each numbered line is a hidden unit that learns from its own mistakes. You say which unit is to blame: pick one, then paint points onto it. Correct samples earn Insight; mistakes cost 1.5 times as much.',
-  spring: 'Backprop trains the hidden layer now. Each faint line is a hidden unit; the shaded region is the whole network’s answer.',
+  spring: 'Backprop trains the network; you design it. Each faint line is a first-layer unit, and the shaded region is the whole network’s answer. Filled points are for training, hollow ones for testing.',
 };
+const pct0 = (a: number) => `${Math.round(a * 100)}%`;
+/** the spring's goal line: what proving takes, and what the current design would pay */
+function springGoal(d: SpringId, n: Net): string {
+  const P = C.SPRING[d], u = C.units(n), was = S.proved[d], e = C.elegance(d, u);
+  const eleg = `${u} unit${u === 1 ? '' : 's'}, par ${P.par}: elegance ×${e.toFixed(2)}`;
+  if (!S.thawed) return 'Backprop is learning XOR.';
+  if (was === undefined) return `Prove it: hold ${pct0(P.target)} on the test points for ${C.K.ROUNDS} checks in a row. ${eleg}, pays ${fmt(P.val * e)} Insight.`;
+  if (u < was) return `Proved with ${was} units. Prove it with ${u} (×${e.toFixed(2)}) for ${fmt(P.val * (e - C.elegance(d, was)))} more Insight.`;
+  return `Proved with ${was} unit${was === 1 ? '' : 's'} (×${C.elegance(d, was).toFixed(2)}).${was > P.par ? ' A leaner network pays more.' : ' At par.'}`;
+}
 function frame(): void {
   const r = C.rule(S), hid = C.hiddenMode(S), rv = hid ? C.revealed(S) : null, a = rv ? rv.acc : C.accuracy(S);
   const lab = S.phase === 'lab', n = curNet(), sc = S.scene;
@@ -626,13 +716,22 @@ function frame(): void {
     rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from photocells`;
     rt.classList.toggle('neg', ps < 0);
   } else {
-    rt.textContent = S.phase !== 'winter' ? 'Earned in the winter'
-      : `${fmt(C.value(S))} per correct sample${S.has.r_werbos ? ` · a graduate student fires ${C.K.STUDENT} a second` : ' you fire'}`;
+    const ct = C.citations(S);
+    rt.textContent = S.phase === 'winter' ? `${fmt(C.value(S))} per correct sample${S.has.r_werbos ? ` · a graduate student fires ${C.K.STUDENT} a second` : ' you fire'}`
+      : ct ? `${fmt(ct)} per second from citations` : 'Earned by proving problems';
     rt.classList.remove('neg');
   }
 
   const wn = $('warn');
-  $<HTMLButtonElement>('fire').disabled = !!sc || S.phase === 'spring';
+  const fb = $<HTMLButtonElement>('fire');
+  fb.disabled = !!sc;
+  // in the spring the Fire button becomes the Train switch
+  const fk = spring() ? (S.train ? 'pause' : 'train') : 'fire';
+  if (fb.dataset.k !== fk) {
+    fb.dataset.k = fk;
+    fb.innerHTML = fk === 'pause' ? 'Pause<small>training</small>' : fk === 'train' ? 'Train<small>backprop</small>' : 'Fire<small>one sample</small>';
+    fb.setAttribute('aria-pressed', String(fk === 'pause'));
+  }
   $('sig').classList.toggle('drain', !!sc);
   if (sc) {
     wn.hidden = false;
@@ -654,30 +753,43 @@ function frame(): void {
   } else cap.style.display = 'none';
   $('acclab').textContent = rv ? `Accuracy on the ${rv.n} labels you have seen`
     : S.phase === 'winter' ? 'Accuracy · the network you are teaching'
-    : S.phase === 'spring' ? `Accuracy · trained by backprop`
+    : S.phase === 'spring' ? `Training accuracy · ${n?.epochs ?? 0} passes over ${C.points(S).length} points`
     : r === 3 ? `Accuracy · Widrow–Hoff, learning rate ${etaFmt(S.eta)}`
     : S.ds === 'xor' ? 'Accuracy · a line tops out at 75%'
     : mg && mg.ratio > 0 ? `Accuracy · margin ${Math.round(mg.ratio * 100)}% of best, ×${mg.mult.toFixed(2)}`
     : lad ? 'Accuracy · 100% unlocks the margin bonus'
     : 'Accuracy · 60% breaks even';
   $('you').textContent = lab ? (r === 0 ? HINT.lab : '') : HINT[S.phase];
-  $('brief').textContent = S.phase === 'winter' && C.isWinterId(S.ds) ? C.WINTER[S.ds].brief : S.phase === 'spring' ? '' : D.brief;
-  $('goal').textContent = S.phase === 'spring' ? `Training: ${n?.epochs ?? 0} passes over the data.`
+  $('brief').textContent = S.phase === 'winter' && C.isWinterId(S.ds) ? C.WINTER[S.ds].brief : spring() ? (C.isSpringId(S.ds) ? C.SPRING[S.ds].brief : '') : D.brief;
+  $('goal').textContent = spring() ? (n && C.isSpringId(S.ds) ? springGoal(S.ds, n) : '')
     : !lad ? ''
     : S.solved[S.ds] ? (lab ? BEST_HINT(mg) : 'Solved.')
     : `Solve: fire ${need} correct samples in a row yourself.${hid ? ` Grey points are unlabelled: Fire reveals a random one, or click one to probe it for ${C.probeCost(S)} signal.` : ''}`;
-  const showStk = !!need && !S.solved[S.ds];
+  // the spring: test accuracy against the target, and the proof's checks in a row
+  const sp = spring() && C.isSpringId(S.ds);
+  $('testw').hidden = !sp;
+  if (sp) {
+    const te = C.testAccuracy(S), tg = C.SPRING[S.ds as SpringId].target;
+    $('testacc').textContent = pct0(te);
+    $('testbar').style.width = te * 100 + '%';
+    $('tcap').style.left = `calc(${tg * 100}% - 1px)`;
+    $('testlab').textContent = `Test accuracy · the hollow points · target ${pct0(tg)}`;
+  }
+  const proving = sp && C.provable(S) && S.thawed;
+  const showStk = (!!need && !S.solved[S.ds]) || proving;
   $('stkw').hidden = !showStk;
   if (showStk) {
-    const k = Math.min(S.streak, need);
-    $('stk').textContent = `${k} / ${need}`;
-    $('stkbar').style.width = (k / need) * 100 + '%';
+    const k = proving ? S.rounds : Math.min(S.streak, need), of = proving ? C.K.ROUNDS : need;
+    $('stklab').textContent = proving ? `Proof · test checks in a row, every ${C.K.EVAL} s` : 'Your streak';
+    $('stk').textContent = `${k} / ${of}`;
+    $('stkbar').style.width = (k / of) * 100 + '%';
   }
   $('era').textContent = S.phase === 'winter' ? 'The AI Winter · 1969–1986'
-    : S.phase === 'spring' ? 'Act 2 · Backpropagation, 1986'
+    : S.phase === 'spring' ? 'Act 2 · The spring, 1986–1990'
     : C.act(S) ? 'Act 1 · The perceptron, 1958' : 'Act 0 · Threshold logic, 1943';
   $('dsname').textContent = S.scene ? 'XOR · Navy demonstration'
-    : n ? `${D.name} · ${n.h.length} hidden units${n.trained ? '' : `, ${n.comb === 'and' ? 'red where all say red' : 'red where any says red'}`}` : D.name;
+    : n?.h2 ? `${D.name} · ${n.h.length} + ${n.h2.length} hidden units`
+    : n ? `${D.name} · ${n.h.length} hidden unit${n.h.length === 1 ? '' : 's'}${n.trained ? '' : `, ${n.comb === 'and' ? 'red where all say red' : 'red where any says red'}`}` : D.name;
   const ed = editable() && r === 0, bl = blaming();
   $('flip').hidden = !ed;
   $('reset').hidden = !ed && !bl;
@@ -686,16 +798,39 @@ function frame(): void {
   const two = lab && !!S.has.lms && !sc;
   $('rules').hidden = !two;
   if (two) document.querySelectorAll<HTMLElement>('[data-r]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.r === 'lms') === S.lms)));
-  $('dial').hidden = !(two && S.lms);
+  // the design controls, in the spring
+  $('design').hidden = !sp;
+  if (sp && n) {
+    $('l1n').textContent = String(n.h.length);
+    $('l2w').hidden = !S.has.r_deep;
+    $('l2n').textContent = String(n.h2?.length ?? 0);
+  }
+  // the learning-rate dial: Widrow–Hoff's in Act 1, backprop's in the spring
+  $('dial').hidden = !((two && S.lms) || sp);
   if (!$('dial').hidden) {
-    $('etav').textContent = etaFmt(S.eta);
-    const sl = $<HTMLInputElement>('eta');
-    if (document.activeElement !== sl) sl.value = String(Math.log10(S.eta));
+    const sl = $<HTMLInputElement>('eta'), k = spring() ? 'lr' : 'eta';
+    if (sl.dataset.k !== k) {
+      sl.dataset.k = k;
+      [sl.min, sl.max] = spring() ? [String(Math.log10(C.K.LR_MIN)), String(Math.log10(C.K.LR_MAX))] : ['-3.5', '0.48'];
+      $('errlab').textContent = spring() ? 'Training loss, last 30 s · too high and it thrashes, too low and it crawls' : 'Squared error, last 30 s · too high and it swings, too low and it crawls';
+      errs.length = 0;
+    }
+    const v = spring() ? S.lr : S.eta;
+    $('etav').textContent = etaFmt(v);
+    if (document.activeElement !== sl) sl.value = String(Math.log10(v));
     drawErr();
   }
   renderReview();
 
-  // the unit diagram shows the line you last touched, or in the winter the brush's unit
+  // the panel shows the whole network in the spring, else the threshold unit with the line you last touched
+  // SVG elements have no hidden property, only the attribute
+  $('netsvg').toggleAttribute('hidden', !(sp && n));
+  $('unitsvg').toggleAttribute('hidden', !!(sp && n));
+  if (sp && n && now() - netT > 150) {
+    netT = now();
+    renderNet(n);
+  }
+  // otherwise the line you last touched, or in the winter the brush's unit
   const w = units()[Math.min(bl ? Math.max(0, brush) : sel, units().length - 1)] ?? S.w;
   $('t1').textContent = 'w₁ ' + w[0].toFixed(2);
   $('t2').textContent = 'w₂ ' + w[1].toFixed(2);
@@ -711,7 +846,7 @@ function frame(): void {
 
   const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : S.lv[u.id]) : '')).join() + S.phase + !!S.scene + S.wall + Math.floor(S.hype);
   if (ns !== sig) { sig = ns; renderUps(); }
-  const ds = S.ds + S.phase + JSON.stringify(S.has) + JSON.stringify(S.solved) + !!S.scene;
+  const ds = S.ds + S.phase + JSON.stringify(S.has) + JSON.stringify(S.solved) + JSON.stringify(S.proved) + !!S.scene;
   if (ds !== psig) { psig = ds; renderDs(); }
   const hk = S.ds + S.phase;
   if (hk !== handleKey) { handleKey = hk; resetHandles(); }
@@ -719,8 +854,9 @@ function frame(): void {
 }
 
 /* loop */
-const awayNote = (sec: number, g: number) =>
-  `Away ${Math.round(sec / 60)} min: photocells earned ${fmt(g)} signal (no learning while away).`;
+const awayNote = (sec: number, g: number) => spring()
+  ? `Away ${Math.round(sec / 60)} min: citations earned ${fmt(g)} Insight (no training while away).`
+  : `Away ${Math.round(sec / 60)} min: photocells earned ${fmt(g)} signal (no learning while away).`;
 function loop(now: number): void {
   let real = (now - last) / 1000;
   last = now;
@@ -733,7 +869,7 @@ function loop(now: number): void {
   errT += dt;
   while (errT >= 0.25) {
     errT -= 0.25;
-    errs.push(S.err);
+    errs.push(spring() ? (curNet()?.loss ?? NaN) : S.err);
     if (errs.length > 120) errs.shift();
   }
   for (const k of C.tick(S, dt, rnd)) {
@@ -756,8 +892,15 @@ function loop(now: number): void {
       showCard('act1');
     } else if (k === 'thaw') {
       note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, sharing out the blame for every point at once. You spent the winter doing that by hand.`);
+      say('newsreel2');
+      say('spring');
       showCard('thaw');
-    }
+    } else if (k === 'proved') {
+      const u = S.proved[cur as SpringId]!;
+      say('pv_' + cur, `${C.DS[cur].name} proved with ${u} unit${u === 1 ? '' : 's'}: +${fmt(C.SPRING[cur as SpringId].val * C.elegance(cur as SpringId, u))} Insight.`);
+      psig = sig = '';
+      if (cur === 'checker') showCard('spring');
+    } else if (k === 'leaner') note(`${C.DS[cur].name} proved again with ${S.proved[cur as SpringId]} units: a leaner network, and the citations follow.`);
   }
   if (S.last !== before && C.rate(S) < 12) flash.push({ i: S.last, t: now });
   frame();
@@ -768,7 +911,8 @@ function loop(now: number): void {
 const closestData = (e: Event, attr: string): string | undefined =>
   (e.target as Element).closest<HTMLElement>(`[data-${attr}]`)?.dataset[attr];
 $('fire').addEventListener('click', () => {
-  if (S.scene || S.phase === 'spring') return;
+  if (spring()) return C.setTrain(S, !S.train);
+  if (S.scene) return;
   const cur = S.ds;
   C.fire(S, 1, rnd, true);
   flash.push({ i: S.last, t: performance.now() });
@@ -802,7 +946,19 @@ $('rules').addEventListener('click', e => {
   const r = closestData(e, 'r');
   if (r) C.setRule(S, r === 'lms');
 });
-$('eta').addEventListener('input', e => C.setEta(S, 10 ** Number((e.target as HTMLInputElement).value)));
+$('eta').addEventListener('input', e => {
+  const v = 10 ** Number((e.target as HTMLInputElement).value);
+  if (spring()) C.setLr(S, v);
+  else C.setEta(S, v);
+});
+$('design').addEventListener('click', e => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-step]'), n = curNet();
+  if (b && n) {
+    const l = b.dataset.l === '2' ? 2 : 1;
+    C.setUnits(S, l, (l === 1 ? n.h.length : n.h2?.length ?? 0) + Number(b.dataset.step));
+  }
+});
+$('neww').addEventListener('click', () => C.newWeights(S));
 $('rvgo').addEventListener('click', () => {
   if (S.review) C.choose(S, C.REVIEWS[S.review.i]!.ds);
   psig = '';
@@ -854,7 +1010,7 @@ jumpSel.addEventListener('change', () => {
   jumpSel.value = '';
 });
 $('addsig').addEventListener('click', () => { S.signal = Math.max(S.signal * 10, 1000); sig = ''; });
-$('addins').addEventListener('click', () => { S.insight += 100; sig = ''; });
+$('addins').addEventListener('click', () => { S.insight = Math.max(S.insight * 10, 100); sig = ''; });
 $('addhype').addEventListener('click', () => { if (S.phase === 'lab' && !S.scene) S.hype += 5; sig = ''; });
 const save = () => {
   S.saved = Date.now();
@@ -867,7 +1023,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 8 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 9 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {

@@ -46,7 +46,23 @@
     "solve_ell": 4588,
     "r_werbos": 4611,
     "r_rumel": 4742,
-    "thaw": 4746
+    "thaw": 4746,
+    "proved_xor": 4756,
+    "p_rings": 4815,
+    "proved_rings": 4884,
+    "ws1": 4884,
+    "ws2": 4907,
+    "p_moons": 5294,
+    "data1": 5455,
+    "proved_moons": 5486,
+    "ws3": 5486,
+    "r_deep": 5830,
+    "p_spiral": 6270,
+    "proved_spiral": 6360,
+    "ws4": 6360,
+    "data2": 6405,
+    "p_checker": 6844,
+    "proved_checker": 6908
   },
   "misses": [],
   "probes": {
@@ -57,13 +73,20 @@
   "levels": {
     "cell": 116,
     "gain": 8,
-    "patch": 5
+    "patch": 5,
+    "ws": 4,
+    "data": 2
   },
   "insightAt": {
     "p_island": 1,
     "r_linn": 1,
     "p_ell": 2,
     "r_werbos": 3,
-    "r_rumel": 1
+    "r_rumel": 1,
+    "p_rings": 0,
+    "p_moons": 0,
+    "r_deep": 0,
+    "p_spiral": 0,
+    "p_checker": 1
   }
 }

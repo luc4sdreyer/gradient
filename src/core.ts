@@ -12,7 +12,9 @@
      their own mistakes, but nobody can say which unit is to blame for the network's: you do.
      Correct samples earn Insight, which buys the research that automates that job, ending
      with backpropagation.
-   - spring: 1986. Backprop trains the hidden layer itself. Act 2 starts here. */
+   - spring: 1986–1990, Act 2's first chapter. Backprop trains the network; you design it (units,
+     layers, the learning rate, the data) and prove it on held-out test points. Proofs and their
+     citations earn Insight, which buys new problems, research, data and faster workstations. */
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -30,21 +32,26 @@ export type LadderId = 'and' | 'or' | 'nand' | 'cloud' | 'gap' | 'drift';
 export type WinterId = 'xor' | 'island' | 'ell';
 /** Act 1's overlapping data, where the Widrow–Hoff rule beats the perceptron */
 export type OverlapId = 'noisy' | 'hydro' | 'radar';
-export type DatasetId = LadderId | OverlapId | WinterId;
+/** the problems of the spring, designed by you and trained by backprop: XOR, then four new ones */
+export type SpringId = 'xor' | 'rings' | 'moons' | 'spiral' | 'checker';
+export type DatasetId = LadderId | OverlapId | WinterId | SpringId;
 export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
 export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
-export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel';
-export type LevelId = 'cell' | 'gain' | 'patch';
+export type SpringProblemId = `p_${Exclude<SpringId, 'xor'>}`;
+export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel' | 'r_deep';
+/** lab: photocell, amplifier, patch panel; spring: workstation speed, training data */
+export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data';
 /** Act 1's press upgrades, in the order they go on sale */
 export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
-export type OnceId = ProblemUpgradeId | WinterProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
+export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
 /** how a winter network's output combines its hidden units: red where all of them say red, or any */
 export type Combiner = 'and' | 'or';
 /** `beat:<id>` is a story beat of the Navy demonstration; review events are Act 1's Navy reviews */
-export type TickEvent = 'solved' | `beat:${string}` | 'wall' | 'thaw' | 'opened' | 'passed' | 'missed';
+/** `proved` is a spring problem's first proof, `leaner` a later proof with fewer units */
+export type TickEvent = 'solved' | `beat:${string}` | 'wall' | 'thaw' | 'opened' | 'passed' | 'missed' | 'proved' | 'leaner';
 
 export interface Dataset {
   name: string;
@@ -67,8 +74,21 @@ export interface WinterProblem {
   units: number;
   /** how the output combines them, fixed by the problem */
   comb: Combiner;
-  /** hidden units backprop gets: more than a clever hand-wiring needs */
-  bpUnits: number;
+  brief: string;
+}
+
+/** how each spring problem plays */
+export interface SpringProblem {
+  /** Insight paid for the first proof, before the elegance multiplier */
+  val: number;
+  /** Insight per second from citations once proved, before the elegance multiplier */
+  cite: number;
+  /** test accuracy to hold across K.ROUNDS evaluations */
+  target: number;
+  /** hidden units (both layers) in an elegant solution: proving with this many or fewer pays ×2 */
+  par: number;
+  /** training points before more data is collected; the pool holds 4 times as many */
+  n: number;
   brief: string;
 }
 
@@ -78,12 +98,12 @@ interface UpgradeBase {
   base: number;
   /** the phase in which it is for sale */
   phase: Phase;
-  /** what it costs: signal in the lab, Insight in the winter */
+  /** what it costs: signal in the lab, Insight in the winter and spring */
   cur: 'signal' | 'insight';
   req?: (s: State) => boolean;
 }
 /** bought many times; price grows by `rate` each level */
-export interface RepeatUpgrade extends UpgradeBase { id: LevelId; rate: number; once?: undefined }
+export interface RepeatUpgrade extends UpgradeBase { id: LevelId; rate: number; once?: undefined; max?: number }
 /** bought once; `ds` switches to that dataset */
 export interface OnceUpgrade extends UpgradeBase { id: OnceId; once: true; ds?: DatasetId }
 export type Upgrade = RepeatUpgrade | OnceUpgrade;
@@ -126,13 +146,15 @@ export interface Review {
   held: number;
 }
 
-/** A network with one hidden layer. Each hidden unit is a line, in the same form as Act 0's.
-    In the winter the units are threshold perceptrons, the output combines them by the problem's
-    rule (`comb`), and each unit trains on the points the player blames on it (`blame`);
-    in the spring they are smooth (tanh, sigmoid output) and backprop trains `h` and `o`. */
+/** A network with one or two hidden layers. Each first-layer unit is a line, in the same form as
+    Act 0's. In the winter the units are threshold perceptrons, the output combines them by the
+    problem's rule (`comb`), and each unit trains on the points the player blames on it (`blame`);
+    in the spring they are smooth (tanh, sigmoid output) and backprop trains `h`, `h2` and `o`. */
 export interface Net {
   h: Weights[];
-  /** output weights, one per hidden unit, then the bias (trained nets only) */
+  /** the second hidden layer, if any: per unit, a weight for each first-layer unit, then the bias */
+  h2?: number[][];
+  /** output weights, one per unit of the last hidden layer, then the bias (trained nets only) */
   o: number[];
   comb: Combiner;
   /** per data point, the hidden unit it is blamed on, or -1 for nobody (winter nets only) */
@@ -141,10 +163,13 @@ export interface Net {
   /** training epochs run so far, and fractional epochs carried to the next tick */
   epochs: number;
   carry: number;
+  /** the spring: how many sets of starting weights have been drawn, and the last epoch's loss */
+  draw?: number;
+  loss?: number;
 }
 
 export interface State {
-  v: 8;
+  v: 9;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -173,12 +198,19 @@ export interface State {
   review: Review | null;
   reviews: number;
   /** the networks of the winter and spring, one per problem */
-  nets: Partial<Record<WinterId, Net>>;
+  nets: Partial<Record<WinterId | SpringId, Net>>;
+  /** the spring: backprop's learning rate, whether training runs, test evaluations passed in a row
+      and game time since the last one, and the fewest hidden units each problem was proved with */
+  lr: number;
+  train: boolean;
+  rounds: number;
+  evalT: number;
+  proved: Partial<Record<SpringId, number>>;
   ds: DatasetId;
   scene: Scene | null;
   /** the Navy demonstration is over: Act 1 is complete */
   wall: boolean;
-  /** backprop has solved XOR */
+  /** backprop has learned XOR */
   thawed: boolean;
   /** game time, seconds */
   t: number;
@@ -222,14 +254,34 @@ export const DS: Record<DatasetId, Dataset> = {
   xor: { name: 'XOR', val: 40, brief: 'Matching corners are red, opposite corners blue. No straight line can beat 75%.' },
   island: { name: 'Island', val: 0, brief: '' },
   ell: { name: 'L', val: 0, brief: '' },
+  rings: { name: 'Rings', val: 0, brief: '' },
+  moons: { name: 'Two moons', val: 0, brief: '' },
+  spiral: { name: 'Spiral', val: 0, brief: '' },
+  checker: { name: 'Checkerboard', val: 0, brief: '' },
 };
 export const LADDER: readonly DatasetId[] = ['and', 'or', 'nand', 'cloud', 'gap', 'drift'];
 export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell'];
 export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
 export const WINTER: Record<WinterId, WinterProblem> = {
-  xor: { val: 1, need: 20, units: 2, comb: 'and', bpUnits: 2, brief: 'XOR again. Red only where both units say red, so each blue corner needs one unit to say blue.' },
-  island: { val: 1.5, need: 30, units: 3, comb: 'and', bpUnits: 4, brief: 'A red island in a blue sea. Red only where all three units say red: share the sea out between them.' },
-  ell: { val: 2, need: 40, units: 2, comb: 'or', bpUnits: 2, brief: 'An L of red around a blue corner. Red wherever either unit says red: share out the red points instead.' },
+  xor: { val: 1, need: 20, units: 2, comb: 'and', brief: 'XOR again. Red only where both units say red, so each blue corner needs one unit to say blue.' },
+  island: { val: 1.5, need: 30, units: 3, comb: 'and', brief: 'A red island in a blue sea. Red only where all three units say red: share the sea out between them.' },
+  ell: { val: 2, need: 40, units: 2, comb: 'or', brief: 'An L of red around a blue corner. Red wherever either unit says red: share out the red points instead.' },
+};
+export const SPRING_LADDER: readonly SpringId[] = ['xor', 'rings', 'moons', 'spiral', 'checker'];
+export const isSpringId = (d: DatasetId): d is SpringId => (SPRING_LADDER as readonly DatasetId[]).includes(d);
+/* Each problem brings one new idea: XOR backprop itself, Rings more units, Two moons the test set
+   and more data, Spiral a second layer and the learning rate, Checkerboard elegance against
+   capacity. Pars and targets come from training runs (see the unit tests): Rings is solvable with
+   3 units from some starting weights, Two moons needs 48 training points to reach 93% on the test
+   set, Spiral trains about three times faster with two layers than one (a learning rate near 1;
+   3 thrashes, 0.3 crawls), and Checkerboard needs a second layer to hold 96% with few units (a
+   learning rate near 3). */
+export const SPRING: Record<SpringId, SpringProblem> = {
+  xor: { val: 25, cite: 0.25, target: 0.95, par: 2, n: 60, brief: 'XOR, learned by backprop. Prove it on the hollow points, which it never trains on.' },
+  rings: { val: 60, cite: 0.6, target: 0.97, par: 3, n: 60, brief: 'A red disc inside a blue ring. Two lines cannot close a loop: add units until the boundary bends all the way round.' },
+  moons: { val: 150, cite: 1.5, target: 0.93, par: 3, n: 24, brief: 'Two interleaved moons, and only 24 training points. The network learns them perfectly and still misses on the test points: it has learned the sample, not the shape. More data is the cure.' },
+  spiral: { val: 400, cite: 4, target: 0.9, par: 12, n: 120, brief: 'Two arms wound round each other. One layer of lines struggles; a second layer combines them. Watch the loss: too high a learning rate thrashes, too low crawls.' },
+  checker: { val: 1000, cite: 10, target: 0.96, par: 8, n: 120, brief: 'A three-by-three checkerboard. Plenty of units will do it; a lean network that does it pays twice as much.' },
 };
 const DATASET_IDS = Object.keys(DS) as DatasetId[];
 
@@ -242,14 +294,47 @@ function corners(r: () => number, lab: (sx: number, sy: number) => Label): Point
   return P;
 }
 
-const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, hydro: 31, radar: 47, xor: 37, island: 41, ell: 43 };
+const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, hydro: 31, radar: 47, xor: 37, island: 41, ell: 43, rings: 53, moons: 59, spiral: 61, checker: 67 };
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** the island: a triangle with inradius ISLAND.r around ISLAND.c; the L: two half-planes joined */
 export const ISLAND = { c: [0.05, -0.05] as Vec2, r: 0.42, normals: [90, 210, 330].map(a => [Math.cos(rad(a)), Math.sin(rad(a))] as Vec2) };
 export const ELL = { lines: [[Math.cos(rad(80)), Math.sin(rad(80)), -0.3], [Math.cos(rad(-10)), Math.sin(rad(-10)), -0.25]] as Weights[] };
 
+/** points of a spring problem: the training pool (seed) or the test set (seed + 1000) */
+function springData(id: Exclude<SpringId, 'xor'>, seed: number, N: number): Point[] {
+  const r = rng(seed), P: Point[] = [];
+  while (P.length < N) {
+    let x = r() * 2 - 1, y = r() * 2 - 1, t: Label = 1;
+    if (id === 'rings') {
+      const d = Math.hypot(x, y);
+      if ((d > 0.42 && d < 0.6) || d > 0.95) continue;
+      t = d < 0.5 ? 1 : -1;
+    } else if (id === 'moons') {
+      const a = r() * Math.PI;
+      t = P.length % 2 ? 1 : -1;
+      [x, y] = t > 0 ? [Math.cos(a) * 0.62 - 0.3, Math.sin(a) * 0.62 - 0.12] : [0.3 - Math.cos(a) * 0.62, 0.12 - Math.sin(a) * 0.62];
+      x += gauss(r) * 0.09;
+      y += gauss(r) * 0.09;
+    } else if (id === 'spiral') {
+      const u = r(), d = 0.12 + 0.8 * u, a = u * 3.2 * Math.PI + (P.length % 2) * Math.PI;
+      t = P.length % 2 ? 1 : -1;
+      x = d * Math.cos(a) + gauss(r) * 0.03;
+      y = d * Math.sin(a) + gauss(r) * 0.03;
+    } else {
+      // checker: three by three cells, with a thin empty border around each
+      const cx = Math.floor((x + 1) * 1.5), cy = Math.floor((y + 1) * 1.5), fx = (x + 1) * 1.5 - cx, fy = (y + 1) * 1.5 - cy;
+      if (Math.min(fx, 1 - fx, fy, 1 - fy) < 0.06) continue;
+      t = (cx + cy) % 2 ? 1 : -1;
+    }
+    if (Math.abs(x) > 0.97 || Math.abs(y) > 0.97) continue;
+    P.push({ x, y, t });
+  }
+  return P;
+}
+
 function makeData(id: DatasetId): Point[] {
+  if (id !== 'xor' && isSpringId(id)) return springData(id, SEEDS[id], SPRING[id].n * 4);
   const r = rng(SEEDS[id]), P: Point[] = [];
   if (id === 'and') return corners(r, (a, b) => (a > 0 && b > 0 ? 1 : -1));
   if (id === 'or') return corners(r, (a, b) => (a > 0 || b > 0 ? 1 : -1));
@@ -301,6 +386,17 @@ function makeData(id: DatasetId): Point[] {
   return P;
 }
 export const DATA = Object.fromEntries(DATASET_IDS.map(k => [k, makeData(k)])) as Record<DatasetId, Point[]>;
+/** the spring's held-out test points: backprop never trains on them, and proofs are judged on them.
+    XOR's come from the same four blobs as its training points, with another seed. */
+export const TEST: Record<SpringId, Point[]> = Object.fromEntries(SPRING_LADDER.map(k => {
+  if (k !== 'xor') return [k, springData(k, SEEDS[k] + 1000, 100)];
+  const r = rng(SEEDS.xor + 1000), P: Point[] = [];
+  for (let i = 0; i < 100; i++) {
+    const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1;
+    P.push({ x: sx * 0.5 + gauss(r) * 0.17, y: sy * 0.5 + gauss(r) * 0.17, t: sx * sy > 0 ? 1 : -1 });
+  }
+  return [k, P.map(p => ({ ...p, x: Math.max(-0.97, Math.min(0.97, p.x)), y: Math.max(-0.97, Math.min(0.97, p.y)) }))];
+})) as Record<SpringId, Point[]>;
 
 /** The max-margin line for points P, found by sweeping angles; m < 0 when no line separates them. */
 export function best(P: readonly Point[]): { m: number; w: Weights } {
@@ -366,6 +462,10 @@ export const PRESS: [PressId, string, number, number][] = [
 ];
 export const pressBought = (s: State): PressId[] => PRESS.map(p => p[0]).filter(id => s.has[id]);
 const cold = { phase: 'winter', cur: 'insight' } as const;
+const warm = { phase: 'spring', cur: 'insight' } as const;
+const sprob = (k: Exclude<SpringId, 'xor'>, base: number, prev: SpringId, desc: string): OnceUpgrade => ({
+  id: `p_${k}`, ds: k, name: 'Problem: ' + DS[k].name, desc, base, once: true, ...warm, req: s => s.proved[prev] !== undefined,
+});
 /* Act 0 prices are set so each problem takes a new player about 5 minutes (`pnpm pace --novice`):
    the first photocell costs about 300 Fires on AND and barely helps, so the opening is clicking
    and learning the controls, and each next problem must be earned rather than bought at once. */
@@ -394,6 +494,14 @@ export const UP: Upgrade[] = [
   { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. Shows which unit to blame for each mistake, and samples are worth ×2 Insight.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. A graduate student fires 2 samples a second, and their mistakes blame themselves.', base: 700, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
   { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and blame flows back to every unit at once. The hidden layer trains itself. Ends the winter.', base: 3500, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
+  // the spring: Act 2's first chapter, paid in Insight from proofs and citations
+  { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second.', base: 50, rate: 2.5, ...warm, req: s => s.proved.xor !== undefined },
+  sprob('rings', 80, 'xor', 'A closed boundary: more units bend it into a loop.'),
+  sprob('moons', 600, 'rings', 'Too few training points: the test set shows what was memorised.'),
+  { id: 'data', name: 'Collect more data', desc: 'Twice as many training points on every problem.', base: 250, rate: 4, max: 2, ...warm, req: s => !!s.has.p_moons },
+  { id: 'r_deep', name: 'Two hidden layers', desc: 'A second layer of units that combines the first layer’s lines into shapes.', base: 1600, once: true, ...warm, req: s => s.proved.moons !== undefined },
+  sprob('spiral', 2000, 'moons', 'Two interleaved arms: depth, and the learning rate.'),
+  sprob('checker', 5500, 'spiral', 'Nine squares: capacity against elegance.'),
 ];
 
 export const K = {
@@ -426,8 +534,11 @@ export const K = {
   GAIN: 1.25,
   /** patch panel photocell speed-up per level */
   PATCH: 1.6,
-  /** backprop: learning rate, epochs per second of game time, and the accuracy that counts as learned */
+  /** backprop: learning rate (the spring's dial starts here, within LR_MIN to LR_MAX), epochs per
+      second of game time, and the training accuracy at which XOR counts as learned */
   LR: 1,
+  LR_MIN: 0.03,
+  LR_MAX: 30,
   /** perceptron steps per second each winter unit takes on its own targets */
   TEACH: 40,
   /** a winter unit's step size (Act 1's perceptron uses the same) */
@@ -437,6 +548,12 @@ export const K = {
   STUDENT: 2,
   EPOCHS: 20,
   LEARNED: 0.97,
+  /** the spring: each workstation multiplies epochs per second by WS; units per layer at most
+      MAXU; a test evaluation every EVAL seconds, ROUNDS in a row above target prove a problem */
+  WS: 1.5,
+  MAXU: 16,
+  EVAL: 2,
+  ROUNDS: 5,
   /** break-even accuracy, from LOSS */
   EVEN: 0,
 };
@@ -472,9 +589,9 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 8, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
+  v: 9, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
-  nets: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
+  nets: {}, lr: K.LR, train: true, rounds: 0, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, last: 0, log: [],
 });
 
@@ -490,6 +607,7 @@ export const hypeMult = (s: State): number => 1 + s.hype / K.HYPE;
 export const act = (s: State): number => (s.phase !== 'lab' ? 2 : s.has.ptron ? 1 : 0);
 /** the datasets the player can choose */
 export const avail = (s: State): DatasetId[] => {
+  if (s.phase === 'spring') return SPRING_LADDER.filter(k => k === 'xor' || s.has[`p_${k as Exclude<SpringId, 'xor'>}`]);
   if (s.phase !== 'lab') return WINTER_LADDER.filter(k => k === 'xor' || s.has[`p_${k as Exclude<WinterId, 'xor'>}`]);
   return LADDER.filter(k => k === 'and' || s.has[`p_${k as Exclude<LadderId, 'and'>}`])
     .concat((['noisy', 'hydro', 'radar', 'xor'] as const).filter(d => s.has[d]));
@@ -505,7 +623,10 @@ export const chips = (s: State): DatasetId[] => {
 };
 export const cost = (s: State, u: Upgrade): number => (u.once ? u.base : u.base * u.rate ** s.lv[u.id]);
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
-export const visible = (s: State, u: Upgrade): boolean => u.phase === s.phase && !owned(s, u) && (!u.req || u.req(s));
+export const visible = (s: State, u: Upgrade): boolean =>
+  u.phase === s.phase && !owned(s, u) && (u.once || u.max === undefined || s.lv[u.id] < u.max) && (!u.req || u.req(s));
+/** a problem is done: solved by streak in the lab and winter, proved in the spring */
+export const done = (s: State, d: DatasetId): boolean => (s.phase === 'spring' ? isSpringId(d) && s.proved[d] !== undefined : !!s.solved[d]);
 /** the line's answer for point p */
 export const out = (w: Weights, p: Point): Label => (w[0] * p.x + w[1] * p.y + w[2] >= 0 ? 1 : -1);
 
@@ -558,21 +679,40 @@ export function nearestUnit(n: Net, p: Point): number {
   });
   return bi;
 }
-/** seeds for backprop's starting weights, chosen so each problem learns in a watchable few seconds */
-export const BP_SEEDS: Record<WinterId, number> = { xor: 3 * 7919, island: 7 * 7919, ell: 1 * 7919 };
-/** a network for backprop: small random weights, seeded */
-export function trainedNet(id: WinterId): Net {
-  const r = rng(BP_SEEDS[id]), g = () => r() * 2 - 1, H = WINTER[id].bpUnits;
-  const h = Array.from({ length: H }, (): Weights => [g(), g(), g() * 0.5]);
-  const o = [...Array.from({ length: H }, () => g()), 0];
-  return { h, o, comb: 'and', blame: [], trained: true, epochs: 0, carry: 0 };
+/** seeds for backprop's starting weights; XOR's is chosen so it learns in a watchable few seconds */
+export const BP_SEEDS: Record<SpringId, number> = { xor: 3 * 7919, rings: 5 * 7919, moons: 2 * 7919, spiral: 9 * 7919, checker: 4 * 7919 };
+/** A network for backprop: small random weights, seeded by the problem and the draw. The first
+    layer and the output are drawn first, as they always were, so XOR's first draw is unchanged. */
+export function springNet(id: SpringId, draw = 0, h1 = 2, h2 = 0): Net {
+  const r = rng(BP_SEEDS[id] + draw * 104729), g = () => r() * 2 - 1;
+  const h = Array.from({ length: h1 }, (): Weights => [g(), g(), g() * 0.5]);
+  let o = [...Array.from({ length: h1 }, () => g()), 0];
+  const n: Net = { h, o, comb: 'and', blame: [], trained: true, epochs: 0, carry: 0, draw };
+  if (h2) {
+    n.h2 = Array.from({ length: h2 }, () => [...Array.from({ length: h1 }, () => g() / Math.sqrt(h1)), 0]);
+    o = [...Array.from({ length: h2 }, () => g()), 0];
+    n.o = o;
+  }
+  return n;
 }
-/** the trained network's output in (0, 1), with the hidden activations */
-function forward(n: Net, x: number, y: number): { a: number[]; y: number } {
-  const H = n.h.length, a = n.h.map(w => Math.tanh(w[0] * x + w[1] * y + w[2]));
-  let z = n.o[H]!;
-  for (let i = 0; i < H; i++) z += n.o[i]! * a[i]!;
-  return { a, y: 1 / (1 + Math.exp(-z)) };
+/** the network's hidden units, first layer then second */
+export const units = (n: Net): number => n.h.length + (n.h2?.length ?? 0);
+/** the trained network's output in (0, 1), with the activations of each hidden layer */
+function forward(n: Net, x: number, y: number): { a: number[]; b: number[] | null; y: number } {
+  const a = n.h.map(w => Math.tanh(w[0] * x + w[1] * y + w[2]));
+  let b: number[] | null = null;
+  if (n.h2) {
+    const H = a.length;
+    b = n.h2.map(w => {
+      let z = w[H]!;
+      for (let i = 0; i < H; i++) z += w[i]! * a[i]!;
+      return Math.tanh(z);
+    });
+  }
+  const last = b ?? a, L = last.length;
+  let z = n.o[L]!;
+  for (let i = 0; i < L; i++) z += n.o[i]! * last[i]!;
+  return { a, b, y: 1 / (1 + Math.exp(-Math.max(-40, Math.min(40, z)))) };
 }
 /** the network's answer at (x, y) */
 export function netAt(n: Net, x: number, y: number): Label {
@@ -580,29 +720,151 @@ export function netAt(n: Net, x: number, y: number): Label {
   const says = n.h.map(w => w[0] * x + w[1] * y + w[2] >= 0);
   return (n.comb === 'and' ? says.every(Boolean) : says.some(Boolean)) ? 1 : -1;
 }
-/** one epoch of full-batch gradient descent on cross-entropy */
-export function trainEpoch(n: Net, D: readonly Point[]): void {
-  const H = n.h.length, gh = n.h.map(() => [0, 0, 0]), go = n.o.map(() => 0);
+/** One epoch of full-batch gradient descent on cross-entropy, at learning rate lr; returns the mean
+    loss before the step. Weights are bounded so a runaway rate saturates instead of overflowing. */
+export function trainEpoch(n: Net, D: readonly Point[], lr = K.LR): number {
+  const H = n.h.length, h2 = n.h2, H2 = h2?.length ?? 0, L = h2 ? H2 : H;
+  const gh = n.h.map(() => [0, 0, 0]), g2 = h2?.map(w => w.map(() => 0)) ?? [], go = n.o.map(() => 0);
+  let loss = 0;
   for (const p of D) {
-    const { a, y } = forward(n, p.x, p.y), dz = y - (p.t > 0 ? 1 : 0);
+    const { a, b, y } = forward(n, p.x, p.y), t = p.t > 0 ? 1 : 0, dz = y - t, last = b ?? a;
+    loss -= Math.log(Math.max(1e-12, t ? y : 1 - y));
+    for (let i = 0; i < L; i++) go[i]! += dz * last[i]!;
+    go[L]! += dz;
+    // the error at each first-layer unit: straight from the output, or through the second layer
+    let da: number[];
+    if (h2 && b) {
+      da = a.map(() => 0);
+      for (let j = 0; j < H2; j++) {
+        const db = dz * n.o[j]! * (1 - b[j]! * b[j]!), w = h2[j]!, g = g2[j]!;
+        for (let i = 0; i < H; i++) {
+          g[i]! += db * a[i]!;
+          da[i]! += db * w[i]!;
+        }
+        g[H]! += db;
+      }
+    } else da = a.map((_, i) => dz * n.o[i]!);
     for (let i = 0; i < H; i++) {
-      go[i]! += dz * a[i]!;
-      const da = dz * n.o[i]! * (1 - a[i]! * a[i]!), g = gh[i]!;
-      g[0]! += da * p.x;
-      g[1]! += da * p.y;
-      g[2]! += da;
+      const d = da[i]! * (1 - a[i]! * a[i]!), g = gh[i]!;
+      g[0]! += d * p.x;
+      g[1]! += d * p.y;
+      g[2]! += d;
     }
-    go[H]! += dz;
   }
-  for (let i = 0; i < H; i++) for (let k = 0; k < 3; k++) n.h[i]![k]! -= (K.LR * gh[i]![k]!) / D.length;
-  for (let i = 0; i <= H; i++) n.o[i]! -= (K.LR * go[i]!) / D.length;
+  const k = lr / D.length, c = (v: number) => Math.max(-K.WMAX, Math.min(K.WMAX, v));
+  for (let i = 0; i < H; i++) for (let j = 0; j < 3; j++) n.h[i]![j] = c(n.h[i]![j]! - k * gh[i]![j]!);
+  if (h2) h2.forEach((w, j) => w.forEach((v, i) => { w[i] = c(v - k * g2[j]![i]!); }));
+  for (let i = 0; i <= L; i++) n.o[i] = c(n.o[i]! - k * go[i]!);
   n.epochs++;
+  n.loss = loss / D.length;
+  return n.loss;
 }
 /** the current problem's network, created on first use */
 export function net(s: State): Net | null {
-  if (s.phase === 'lab' || !isWinterId(s.ds)) return null;
-  return (s.nets[s.ds] ??= s.phase === 'spring' ? trainedNet(s.ds) : wiredNet(s.ds));
+  if (s.phase === 'winter') return isWinterId(s.ds) ? (s.nets[s.ds] ??= wiredNet(s.ds)) : null;
+  if (s.phase === 'spring') return isSpringId(s.ds) ? (s.nets[s.ds] ??= springNet(s.ds)) : null;
+  return null;
 }
+
+/* Designing the network, in the spring. Adding a unit keeps every trained weight and gives the new
+   unit a random line and no say in the output yet, so the boundary changes only as it learns.
+   Any change starts the proof over. */
+const unitRng = (s: State, n: Net) => {
+  const r = rng(BP_SEEDS[s.ds as SpringId] + 7 * n.epochs + 131 * units(n) + 1);
+  return () => r() * 2 - 1;
+};
+/** sets the number of units in hidden layer 1 or 2 (0 removes the second layer, which needs research) */
+export function setUnits(s: State, layer: 1 | 2, count: number): boolean {
+  const n = net(s);
+  if (!n || s.phase !== 'spring') return false;
+  const g = unitRng(s, n), H = n.h.length, H2 = n.h2?.length ?? 0;
+  if (layer === 1) {
+    const c = Math.max(1, Math.min(K.MAXU, Math.round(count)));
+    if (c === H) return false;
+    while (n.h.length < c) {
+      n.h.push([g(), g(), g() * 0.5]);
+      const at = n.h.length - 1;
+      if (n.h2) n.h2.forEach(w => w.splice(at, 0, 0));
+      else n.o.splice(at, 0, 0);
+    }
+    while (n.h.length > c) {
+      n.h.pop();
+      const at = n.h.length;
+      if (n.h2) n.h2.forEach(w => w.splice(at, 1));
+      else n.o.splice(at, 1);
+    }
+  } else {
+    if (!s.has.r_deep) return false;
+    const c = Math.max(0, Math.min(K.MAXU, Math.round(count)));
+    if (c === H2) return false;
+    if (!c) {
+      delete n.h2;
+      n.o = [...n.h.map(() => g()), 0];
+    } else {
+      if (!n.h2) {
+        n.h2 = [];
+        n.o = [0];
+      }
+      while (n.h2.length < c) {
+        n.h2.push([...n.h.map(() => g() / Math.sqrt(H)), 0]);
+        n.o.splice(n.h2.length - 1, 0, n.h2.length === 1 ? g() : 0);
+      }
+      while (n.h2.length > c) {
+        n.h2.pop();
+        n.o.splice(n.h2.length, 1);
+      }
+    }
+  }
+  s.rounds = 0;
+  return true;
+}
+/** fresh random starting weights for the same design: a way out of a bad start */
+export function newWeights(s: State): boolean {
+  const n = net(s);
+  if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return false;
+  s.nets[s.ds] = springNet(s.ds, (n.draw ?? 0) + 1, n.h.length, n.h2?.length ?? 0);
+  s.rounds = 0;
+  return true;
+}
+export function setLr(s: State, lr: number): void {
+  s.lr = Math.max(K.LR_MIN, Math.min(K.LR_MAX, lr));
+}
+export function setTrain(s: State, on: boolean): void {
+  s.train = on;
+}
+/** a spring problem's training points: more data collected, more of the pool. XOR uses all its points. */
+export const trainSet = (s: State, d: SpringId): Point[] =>
+  d === 'xor' ? DATA.xor : DATA[d].slice(0, SPRING[d].n * 2 ** Math.min(2, s.lv.data));
+/** the current network's accuracy on the held-out test points (0 outside the spring) */
+export function testAccuracy(s: State): number {
+  const n = net(s);
+  if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return 0;
+  const T = TEST[s.ds];
+  let c = 0;
+  for (const p of T) if (netAt(n, p.x, p.y) === p.t) c++;
+  return c / T.length;
+}
+/** elegance: ×2 at or under par, falling towards ×1 as the network grows */
+export const elegance = (d: SpringId, u: number): number => 1 + Math.min(1, SPRING[d].par / Math.max(1, u));
+/** Insight per second from citations: every proved problem, at the elegance of its leanest proof */
+export const citations = (s: State): number =>
+  SPRING_LADDER.reduce((a, k) => a + (s.proved[k] !== undefined ? SPRING[k].cite * elegance(k, s.proved[k]) : 0), 0);
+/** Proves the current problem with the current network: the first proof pays val × elegance, a
+    leaner one later pays the difference. Returns the event, or null if it earns nothing. */
+function prove(s: State, d: SpringId, u: number): 'proved' | 'leaner' | null {
+  const was = s.proved[d], P = SPRING[d];
+  if (was !== undefined && u >= was) return null;
+  s.insight += P.val * (elegance(d, u) - (was === undefined ? 0 : elegance(d, was)));
+  s.proved[d] = u;
+  return was === undefined ? 'proved' : 'leaner';
+}
+/** whether a proof of the current network would earn anything */
+export const provable = (s: State): boolean => {
+  const n = net(s);
+  if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return false;
+  const was = s.proved[s.ds];
+  return was === undefined || units(n) < was;
+};
 
 /** what the player's model says about point p: the line in the lab, the network after */
 export function predict(s: State, p: Point): Label {
@@ -610,9 +872,11 @@ export function predict(s: State, p: Point): Label {
   return n ? netAt(n, p.x, p.y) : out(s.w, p);
 }
 
+/** the points the model is scored and trained on: in the spring, the training set */
+export const points = (s: State): Point[] => (s.phase === 'spring' && isSpringId(s.ds) ? trainSet(s, s.ds) : DATA[s.ds]);
 export function accuracy(s: State): number {
   sync(s);
-  const D = DATA[s.ds];
+  const D = points(s);
   let c = 0;
   for (const p of D) if (predict(s, p) === p.t) c++;
   return c / D.length;
@@ -635,7 +899,7 @@ export const proofs = (s: State): number => LADDER.filter(k => s.solved[k]).leng
 export const winterProofs = (s: State): number => WINTER_LADDER.filter(k => s.solved[k]).length;
 /** signal per correct sample in the lab; Insight per correct sample in the winter */
 export const value = (s: State): number => {
-  if (s.phase !== 'lab') return isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) * (s.has.r_linn ? K.LINN : 1) : 0;
+  if (s.phase !== 'lab') return s.phase === 'winter' && isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) * (s.has.r_linn ? K.LINN : 1) : 0;
   const g = margin(s);
   return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
 };
@@ -757,6 +1021,7 @@ export function choose(s: State, ds: DatasetId): void {
   if (s.scene || ds === s.ds || !avail(s).includes(ds)) return;
   s.ds = ds;
   s.streak = 0;
+  s.rounds = 0;
 }
 export function buy(s: State, id: UpgradeId): boolean {
   const u = UP.find(x => x.id === id);
@@ -816,6 +1081,7 @@ export function enterWinter(s: State): boolean {
 function thaw(s: State): void {
   s.phase = 'spring';
   s.streak = 0;
+  s.rounds = s.evalT = 0;
   s.nets = {};
   s.ds = 'xor'; // the payoff: XOR learned on the screen where it failed
 }
@@ -892,23 +1158,49 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
     wn.carry -= k;
     if (k) teach(wn, DATA[s.ds], Math.min(k, 600), rnd);
   }
-  /* the spring: backprop trains the current problem's network, a fixed number of epochs per second */
+  /* the spring: backprop trains the current problem's network while Train is on; citations pay
+     Insight; every EVAL seconds the test set is checked, and ROUNDS passes in a row prove it */
   const nt = s.phase === 'spring' ? net(s) : null;
-  if (nt && accuracy(s) < 1) {
-    nt.carry += K.EPOCHS * dt;
-    const e = Math.floor(nt.carry);
-    nt.carry -= e;
-    const D = DATA[s.ds];
-    for (let i = 0; i < Math.min(e, 2000); i++) trainEpoch(nt, D);
+  if (s.phase === 'spring') s.insight += citations(s) * dt;
+  if (nt && isSpringId(s.ds)) {
+    if (s.train) {
+      nt.carry += epochRate(s) * dt;
+      const e = Math.floor(nt.carry);
+      nt.carry -= e;
+      const D = trainSet(s, s.ds);
+      for (let i = 0; i < Math.min(e, 2000); i++) trainEpoch(nt, D, s.lr);
+    }
     if (!s.thawed && s.ds === 'xor' && accuracy(s) >= K.LEARNED) {
       s.thawed = true;
       ev.push('thaw');
     }
+    s.evalT += dt;
+    while (s.evalT >= K.EVAL) {
+      s.evalT -= K.EVAL;
+      if (!s.thawed || !provable(s)) {
+        s.rounds = 0;
+        continue;
+      }
+      s.rounds = testAccuracy(s) >= SPRING[s.ds].target - 1e-9 ? s.rounds + 1 : 0;
+      if (s.rounds >= K.ROUNDS) {
+        s.rounds = 0;
+        const r = prove(s, s.ds, units(nt));
+        if (r) ev.push(r);
+      }
+    }
   }
   return ev;
 }
-/** offline progress: photocells earn at current accuracy, nothing learns, nothing during the scene or after the lab closes */
+/** backprop's passes over the data per second of game time */
+export const epochRate = (s: State): number => K.EPOCHS * K.WS ** s.lv.ws;
+/** offline progress: photocells earn at current accuracy in the lab, citations pay Insight in the
+    spring; nothing learns, nothing during the scene or in the winter. Returns what was earned. */
 export function offline(s: State, sec: number): number {
+  if (s.phase === 'spring') {
+    const g = citations(s) * sec;
+    s.insight += g;
+    return g;
+  }
   if (s.scene || s.phase !== 'lab') return 0;
   const a = accuracy(s), g = rate(s) * (a - K.LOSS * (1 - a)) * value(s) * sec;
   if (g <= 0) return 0;

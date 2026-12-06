@@ -78,12 +78,13 @@ runs.forEach((r, i) => {
   console.log(`  Missed review deadlines: ${r.misses.length ? r.misses.map(clock).join(', ') : 'none'}`);
   const held = Object.entries(r.insightAt).map(([k, n]) => `${milestoneName(k)} ${Math.round(n)}`).join(', ');
   console.log(`  Lab: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; earned ${r.life.toExponential(2)}`);
-  console.log(`  Insight left after each winter purchase: ${held || 'none'}${r.thawed ? '' : ' (backprop never learned XOR within the hour)'}`);
+  console.log(`  Insight left after each winter and spring purchase: ${held || 'none'}`);
+  console.log(`  Spring: workstations ${r.levels.ws}, data ${r.levels.data}${r.finished ? '' : ' (the spring never finished within three hours)'}`);
 });
 
 if (opt.snap) {
   // Jump to presets: lab levels at each stage
-  const r = runs[0]!, lv = (o: BotRun['levels']) => `[${o.cell},${o.gain},${o.patch}]`;
+  const r = runs[0]!, lv = (o: BotRun['snap'][string]) => `[${o.cell},${o.gain},${o.patch}]`;
   const at = {
     or: r.snap.p_or, nand: r.snap.p_nand, cloud: r.snap.p_cloud, gap: r.snap.p_gap, drift: r.snap.p_drift,
     hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, rival: r.snap.lms, promise: r.snap.pr_open, demo: r.snap.xor, after: r.levels,

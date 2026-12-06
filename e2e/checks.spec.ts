@@ -10,6 +10,7 @@ const STAGES: Record<Stage, DatasetId> = {
   and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
   hebb: 'drift', ptron: 'gap', noisy: 'noisy', rival: 'noisy', promise: 'radar', demo: 'radar', after: 'xor',
   winter: 'xor', island: 'island', ell: 'ell', backprop: 'xor',
+  spring: 'xor', rings: 'rings', moons: 'moons', spiral: 'spiral', checker: 'checker',
 };
 
 /** maps data coordinates (−1…1) to page pixels, as the page's geo() does */
@@ -90,7 +91,7 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
 
 test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
   await jump(page, 'cloud');
-  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0 } });
+  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0 } });
   const px = await plot(page);
   const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
   const before = await state(page);
@@ -269,17 +270,77 @@ test('backprop ends the winter and learns XOR on screen', async ({ page }) => {
   await jump(page, 'backprop');
   await page.click('[data-sp="5"]');
   await page.click('[data-u="r_rumel"]');
-  await expect(page.locator('#era')).toHaveText('Act 2 · Backpropagation, 1986');
-  await expect(page.locator('#fire')).toBeDisabled();
+  await expect(page.locator('#era')).toHaveText('Act 2 · The spring, 1986–1990');
+  await expect(page.locator('#fire')).toContainText('Pause');
   await expect(page.locator('#dsname')).toHaveText('XOR · 2 hidden units');
   await expect(page.locator('#endh')).toHaveText('Backpropagation, 1986', { timeout: 15_000 });
   await expect(page.locator('#endbody')).toContainText('passes over the data');
   expect((await state(page)).thawed).toBe(true);
   await page.click('#endok');
   await expect(page.locator('#end')).toBeHidden();
-  // keep playing: backprop trains the other problems too
-  await page.click('[data-d="island"]');
-  await expect(page.locator('#dsname')).toHaveText('Island · 4 hidden units');
+  // XOR holds on the test points, is proved, and Rings goes on sale
+  await expect(page.locator('#log')).toContainText('XOR proved with 2 units', { timeout: 15_000 });
+  await expect(page.locator('[data-u="p_rings"]')).toBeVisible();
+  expect((await state(page)).insight).toBeGreaterThan(0);
+});
+
+test('in the spring you design the network: units, layers, weights, training and the learning rate', async ({ page }) => {
+  await jump(page, 'rings');
+  await expect(page.locator('#design')).toBeVisible();
+  await expect(page.locator('#netsvg')).toBeVisible();
+  await expect(page.locator('#unitsvg')).toBeHidden();
+  await expect(page.locator('#testw')).toBeVisible();
+  await expect(page.locator('#testlab')).toContainText('target 97%');
+  await expect(page.locator('#l2w')).toBeHidden(); // no second layer before the research
+  await page.click('[data-l="1"][data-step="1"]');
+  await expect(page.locator('#dsname')).toHaveText('Rings · 3 hidden units');
+  await expect(page.locator('#netsvg circle')).toHaveCount(2 + 3 + 1);
+  await page.click('[data-l="1"][data-step="-1"]');
+  await page.click('[data-l="1"][data-step="1"]');
+  await expect(page.locator('#goal')).toContainText('par 3: elegance ×2.00');
+  // the Train switch is the old Fire button, and Space works it too
+  await page.click('#fire');
+  expect((await state(page)).train).toBe(false);
+  await expect(page.locator('#fire')).toContainText('Train');
+  await page.keyboard.press('Space');
+  expect((await state(page)).train).toBe(true);
+  // New weights redraws the same design
+  await page.click('#neww');
+  const s = await state(page);
+  expect(s.nets.rings!.draw).toBe(1);
+  expect(s.nets.rings!.h.length).toBe(3);
+  // the dial sets backprop's learning rate on a log scale
+  await expect(page.locator('#dial')).toBeVisible();
+  await page.locator('#eta').fill('0.5');
+  expect((await state(page)).lr).toBeCloseTo(10 ** 0.5, 1); // the slider snaps to its 0.02 step
+  await expect(page.locator('#errlab')).toContainText('Training loss');
+  // the second layer arrives with its research
+  await setState(page, { has: { ...s.has, r_deep: true } });
+  await page.click('[data-l="2"][data-step="1"]');
+  await page.click('[data-l="2"][data-step="1"]');
+  await expect(page.locator('#dsname')).toHaveText('Rings · 3 + 2 hidden units');
+  await expect(page.locator('#netsvg circle')).toHaveCount(2 + 3 + 2 + 1);
+});
+
+test('the last problem proved closes the prototype with the spring card', async ({ page }) => {
+  await jump(page, 'checker');
+  await page.click('[data-sp="20"]');
+  // train to the target first, then hold still, so frame timing can't decide the proof
+  await page.evaluate(() => {
+    const g = window.gradient, C = g.core, s = g.state;
+    const D = C.trainSet(s, 'checker');
+    for (let draw = 0; draw < 6 && C.testAccuracy(s) < C.SPRING.checker.target; draw++) {
+      if (draw) C.newWeights(s);
+      C.setUnits(s, 1, 4);
+      C.setUnits(s, 2, 4);
+      const n = C.net(s)!;
+      for (let e = 0; e < 3000 && C.testAccuracy(s) < C.SPRING.checker.target; e++) C.trainEpoch(n, D, 3);
+    }
+    C.setTrain(s, false);
+  });
+  await expect(page.locator('#endh')).toHaveText('The spring, 1986–1990', { timeout: 20_000 });
+  await expect(page.locator('#log')).toContainText('Checkerboard proved with 8 units');
+  expect((await state(page)).proved.checker).toBe(8);
 });
 
 test('Wipe save starts over', async ({ page }) => {
@@ -300,7 +361,7 @@ test('progress is saved in the browser and survives a reload', async ({ page }) 
 });
 
 test('a save from an hour ago earns photocell signal offline', async ({ page }) => {
-  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0 }, saved: Date.now() - 3600e3 };
+  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0, ws: 0, data: 0 }, saved: Date.now() - 3600e3 };
   // planted before the page's scripts run: the old page saves over it as it unloads
   await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(s)]);
   await page.reload();
