@@ -7,7 +7,9 @@ improving has replaced you. Working title.
 The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron, Navy
 reviews, Hype and the Widrow–Hoff rule, and the Navy demonstration; then the AI Winter: no
 machines and no money, hidden layers wired by hand for Insight, and the research that ends with
-backpropagation learning XOR on screen.
+backpropagation learning XOR on screen; then Act 2's first chapter, the spring of 1986–1990: you
+design networks (units, a second layer, the learning rate, more data), backprop trains them, and
+each one is proved on held-out test points for Insight.
 
 ## Play
 
@@ -22,7 +24,7 @@ source. It needs http because browsers don't load modules from `file://`. `pnpm 
 plain JavaScript to `dist/` for static hosting.
 
 Progress saves in the browser. The footer has the playtest tools: speed (1×, 5×, 20×), Jump to
-any stage, Signal ×10, +5 Insight and Wipe save. In DevTools, `gradient.core` is the rule set and
+any stage, Signal ×10, Hype +5, Insight ×10 and Wipe save. In DevTools, `gradient.core` is the rule set and
 `gradient.state` is the live state.
 
 ## Develop
@@ -36,7 +38,7 @@ any stage, Signal ×10, +5 Insight and Wipe save. In DevTools, `gradient.core` i
 | `pnpm build` | The page as JavaScript in `dist/` |
 | `pnpm test:dist` | Build, then run the browser checks against `dist/` |
 | `pnpm pace` | Pacing report: the learner bot plays the rules and prints milestone times against the baseline |
-| `pnpm shots` | Screenshots of four game states at 1280 px (light) and 390 px (dark), written to `shots/` |
+| `pnpm shots` | Screenshots of the main game states, from Act 0 to the spring, at 1280 px (light) and 390 px (dark), written to `shots/` |
 
 Run `pnpm exec playwright install chromium` once before the browser checks.
 

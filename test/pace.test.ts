@@ -16,7 +16,7 @@ test('pacing matches the baseline (see `pnpm pace` for the differences)', () => 
 });
 
 test('Jump to presets match the levels the bot had at each stage (`pnpm pace --snap`)', () => {
-  const lv = (o: BotRun['levels'] | undefined) => (o ? [o.cell, o.gain, o.patch] : undefined);
+  const lv = (o: BotRun['snap'][string] | undefined) => (o ? [o.cell, o.gain, o.patch] : undefined);
   const at = {
     or: run.snap.p_or, nand: run.snap.p_nand, cloud: run.snap.p_cloud, gap: run.snap.p_gap,
     drift: run.snap.p_drift, hebb: run.snap.hebb, ptron: run.snap.ptron, noisy: run.snap.noisy,
@@ -37,5 +37,7 @@ test('every Jump to stage lands on a dataset that is unlocked and playable', () 
     if (st === 'after') assert.ok(s.wall && s.phase === 'lab');
     if (st === 'winter') assert.equal(s.phase, 'winter');
     if (st === 'backprop') assert.equal(C.buy(s, 'r_rumel'), true, 'backprop is affordable');
+    if (st === 'spring') assert.ok(s.phase === 'spring' && s.thawed && C.accuracy(s) >= C.K.LEARNED, 'XOR learned');
+    if (C.isSpringId(s.ds) && st !== 'spring') assert.equal(s.proved[s.ds], undefined, `${st} still to prove`);
   }
 });

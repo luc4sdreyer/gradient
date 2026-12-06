@@ -13,19 +13,19 @@ const allBought = { hebb: true, ptron: true, noisy: true, xor: true, p_or: true,
 const STATES: Record<string, Partial<State> | null> = {
   a_fresh: null,
   b_gap: {
-    signal: 900, lv: { cell: 14, gain: 2, patch: 0 },
+    signal: 900, lv: { cell: 14, gain: 2, patch: 0, ws: 0, data: 0 },
     solved: { and: true, or: true, nand: true, cloud: true },
     has: { p_or: true, p_nand: true, p_cloud: true, p_gap: true },
     streak: 37, ds: 'gap', w: [0.42, -0.92, 0.17],
     log: ['Cloud solved: all 140 samples right. Next: Narrow gap.'],
   },
   c_xor: {
-    life: 3e6, lv: { cell: 59, gain: 7, patch: 5 }, has: allBought, solved: ladderSolved,
+    life: 3e6, lv: { cell: 59, gain: 7, patch: 5, ws: 0, data: 0 }, has: allBought, solved: ladderSolved,
     ds: 'xor', w: [0.06, 0.05, 0.02], scene: { t: 22, len: 60, start: 900000, hype: 30, beats: ['swing', 'pr_nyt', 'minsky'], beat: 2 }, signal: 400000, hype: 19,
     log: ['XOR. Matching corners are red, opposite corners blue.'],
   },
   d_after: {
-    signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3 }, has: allBought, solved: ladderSolved,
+    signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3, ws: 0, data: 0 }, has: allBought, solved: ladderSolved,
     ds: 'xor', w: [0.06, 0.05, 0.02], wall: true, log: ['Signal is gone, and confidence with it.'],
   },
   c_act1: (() => {
@@ -51,6 +51,23 @@ const STATES: Record<string, Partial<State> | null> = {
     const s = jumpState('backprop', { log: ['1986. Backpropagation.'], run: 1 });
     C.buy(s, 'r_rumel');
     for (let i = 0; i < 40; i++) C.tick(s, 0.1, C.rng(1));
+    return s;
+  })(),
+  g_moons: (() => {
+    // Two moons on 24 points: learned perfectly, and short on the test set, partway through a proof
+    const s = jumpState('moons', { log: ['Two moons, from a handful of measurements.'], run: 1 });
+    C.setUnits(s, 1, 3);
+    for (let i = 0; i < 1500; i++) C.trainEpoch(C.net(s)!, C.trainSet(s, 'moons'), 1);
+    s.insight = 140;
+    return s;
+  })(),
+  h_spiral: (() => {
+    // the spiral with two layers, learning, a proof under way
+    const s = jumpState('spiral', { log: ['A second hidden layer.'], run: 1 });
+    C.setUnits(s, 1, 6);
+    C.setUnits(s, 2, 6);
+    for (let i = 0; i < 1400; i++) C.trainEpoch(C.net(s)!, C.trainSet(s, 'spiral'), 1);
+    s.rounds = 2;
     return s;
   })(),
 };
