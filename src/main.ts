@@ -44,16 +44,16 @@ const MSG: Record<string, string> = {
   rv_first: 'Review passed. The Navy pays, and the first reporters start to call: Hype.',
   rv_dial: 'Review passed on data no line can separate, with the dial set by hand. The perceptron could not have done it.',
   wall: 'Signal is gone, and confidence with it. Act 1 is over.',
-  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR. Each unit can learn from its own mistakes, as the perceptron did; what nobody knows is which unit is to blame for the network’s. You decide.',
+  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR, and nobody knows how to train one. Rosenblatt’s Mark I had an answer of sorts: a layer of units wired at random and never trained. Only the output learns. A time-shared mainframe runs your network on a sample a second.',
   newsreel: 'Newsreel, 1970: “The machine that would one day walk, talk and see has been moved to a storage cupboard. It has not complained.”',
-  w_xor: 'XOR, solved: two units and an AND, each unit blamed for one blue corner. That is a hidden layer, trained by you. Nobody will fund it. Island is for sale.',
-  w_island: 'Three units fence in a closed region: any convex shape is a handful of lines and an AND. The L is for sale.',
-  w_ell: 'OR joins regions. With enough units, AND and OR can carve out any shape. Saying which unit is to blame is the hard part.',
-  p_island: 'The island needs three units, one for each side of the sea.',
-  p_ell: 'The L needs two units combined the other way: red wherever either says red. Now the red points need sharing out.',
-  r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which unit a mistake belongs to: wrong points now show that unit’s number.',
-  r_werbos: '1974. Paul Werbos’s PhD thesis proposes training networks by propagating errors backwards through them. Hardly anyone reads it, but a graduate student does: they fire samples all day, and each mistake now takes its own blame.',
-  r_rumel: '1986. Rumelhart, Hinton and Williams publish “Learning representations by back-propagating errors” in Nature. Smooth units replace the hard threshold, and blame flows back to every unit at once. Watch.',
+  w_xor: 'XOR, solved by lines nobody chose and an output that learned how much to trust each. That is a hidden layer. Nobody will fund it. Island is for sale.',
+  w_island: 'The island, fenced in at random. Random units are cheap one at a time and expensive by the dozen. The L is for sale.',
+  w_ell: 'The L, solved. Enough random lines can carve out any shape; the trouble is how many it takes.',
+  p_island: 'The island: mostly sea, so even a poor network earns here. Fencing in the red takes many more units.',
+  p_ell: 'The L: two arms of red around a blue corner.',
+  r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which units the output barely uses. Every few seconds the weakest is rewired, and kept only if that helps.',
+  r_werbos: '1974. Paul Werbos’s PhD thesis proposes training networks by propagating errors backwards through them. Hardly anyone reads it, but a graduate student does: every line now drifts towards where it helps, and they fire samples all day.',
+  r_rumel: '1986. Rumelhart, Hinton and Williams publish “Learning representations by back-propagating errors” in Nature. Smooth units replace the hard threshold, and every unit trains at once. Watch.',
   spring: 'From here on you never set a weight. You design the network: how many units, how many layers, how fast it learns, what it learns from. A result counts only on points it has never trained on, the hollow ones.',
   ws: 'A faster workstation on the desk. Backprop gets through more passes over the data every second.',
   p_rings: 'Rings: a red disc inside a blue ring. Each hidden unit is still a line, and lines alone cannot close a loop. Their combination can.',
@@ -167,16 +167,9 @@ const spring = (): boolean => S.phase === 'spring';
 function setLine(_i: number, w: Weights): void {
   S.w = w;
 }
-/* the winter: the units move themselves; you paint blame with a brush (-1: nobody) */
-let brush = 0, painting = false;
-const blaming = (): boolean => S.phase === 'winter' && !!curNet() && !curNet()!.trained;
-function paint(px: number, py: number): void {
-  const g = geo();
-  C.DATA[S.ds].forEach((p, i) => {
-    const [a, b] = toPx(p.x, p.y, g);
-    if (Math.hypot(a - px, b - py) < 16) C.setBlame(S, i, brush);
-  });
-}
+/* the winter: the unit last bought or rewired flashes in ink, fading over FRESH ms */
+const FRESH = 1500;
+let freshKey = '', freshT = -1e9;
 
 /* line handles: per line, a centre handle that moves it and a rotate handle on one side of it */
 let hcs: (Vec2 | null)[] = [], rks: number[] = [], sel = 0, handleKey = '';
@@ -230,21 +223,6 @@ function shadeNet(n: Net, g: Geo, red: string, blue: string): void {
   cx.globalAlpha = 1;
 }
 
-/** a unit's number in a small disc */
-function badge(x: number, y: number, i: number, fill: string, ink: string): void {
-  cx.beginPath();
-  cx.arc(x, y, 10, 0, 7);
-  cx.fillStyle = fill;
-  cx.fill();
-  cx.strokeStyle = ink;
-  cx.lineWidth = 1.5;
-  cx.stroke();
-  cx.font = '700 12px Archivo, sans-serif';
-  cx.textAlign = 'center';
-  cx.textBaseline = 'middle';
-  cx.fillStyle = ink;
-  cx.fillText(String(i + 1), x, y + 0.5);
-}
 function draw(): void {
   if (!W) return;
   const g = geo(), R = col('--red'), Bl = col('--blue'), I = col('--ink'), Y = col('--yel'), Ln = col('--line'), M = col('--mute'), Sc = col('--scr');
@@ -289,7 +267,7 @@ function draw(): void {
   // samples: grey rings for hidden labels, red dots and blue squares, circled when wrong
   const now = performance.now();
   flash = flash.filter(f => now - f.t < 500);
-  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {}, bl = blaming(), hints: [number, number, number][] = [], sp = spring() && C.isSpringId(S.ds);
+  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {}, sp = spring() && C.isSpringId(S.ds);
   // the spring: training points filled, held-out test points hollow
   if (sp) {
     for (const p of C.TEST[S.ds as SpringId]) {
@@ -323,24 +301,12 @@ function draw(): void {
     }
     const age = hid && S.ds === 'drift' ? (S.t - seen[i]!) / C.K.FADE : 0;
     cx.globalAlpha = 1 - 0.75 * Math.max(0, Math.min(1, age));
-    // the winter: points that need blame are faint until someone is blamed; the brush's points are ringed
-    const who = bl && p.t === C.choiceLabel(n!) ? n!.blame[i]! : null, wrong = C.predict(S, p) !== p.t;
-    if (who === -1) cx.globalAlpha = 0.4;
-    if (who !== null && who >= 0 && who === brush) {
-      cx.beginPath();
-      cx.arc(a, b, 7, 0, 7);
-      cx.strokeStyle = Y;
-      cx.lineWidth = 2.5;
-      cx.stroke();
-    }
-    if (wrong) {
+    if (C.predict(S, p) !== p.t) {
       cx.beginPath();
       cx.arc(a, b, 9, 0, 7);
       cx.strokeStyle = I;
       cx.lineWidth = 1.5;
       cx.stroke();
-      // Linnainmaa's hint: the unit nearest to changing its mind
-      if (who === -1 && S.has.r_linn) hints.push([a, b, C.nearestUnit(n!, p)]);
     }
     if (p.t > 0) {
       cx.beginPath();
@@ -368,7 +334,9 @@ function draw(): void {
     cx.stroke();
   }
 
-  // the lines: the unit's line in the lab; each hidden unit's line, with a tick on its red side, after
+  // the lines: the unit's line in the lab; each hidden unit's line after it, faint, with a tick on its
+  // red side in the spring (in the winter the output decides which side each unit votes for)
+  const fresh = n && !n.trained && n.last !== undefined ? Math.max(0, 1 - (now - freshT) / FRESH) : 0;
   units().forEach((w, i) => {
     const [e0, e1] = cut(w).ends;
     if (!e0 || !e1) return;
@@ -376,12 +344,13 @@ function draw(): void {
     cx.beginPath();
     cx.moveTo(a, b);
     cx.lineTo(c, d);
-    cx.strokeStyle = n?.trained ? M : I;
-    cx.lineWidth = !n ? 3 : n.trained ? 1.5 : i === brush ? 3.5 : 2;
+    const hot = fresh > 0 && i === n!.last;
+    cx.strokeStyle = !n ? I : hot ? I : M;
+    cx.globalAlpha = hot ? 0.35 + 0.65 * fresh : n && !n.trained ? 0.55 : 1;
+    cx.lineWidth = !n ? 3 : hot ? 1.5 + 1.5 * fresh : 1.5;
     cx.stroke();
-    // each winter unit carries its number, near one end
-    if (bl) badge(a + (c - a) * 0.86, b + (d - b) * 0.86, i, i === brush ? Y : Sc, I);
-    if (n) {
+    cx.globalAlpha = 1;
+    if (n?.trained) {
       const { n: nn } = unitW(w), mx = (a + c) / 2, my = (b + d) / 2, L = 10;
       cx.beginPath();
       cx.moveTo(mx, my);
@@ -391,12 +360,6 @@ function draw(): void {
       cx.stroke();
     }
   });
-
-  cx.font = '600 11px Archivo, sans-serif';
-  cx.textAlign = 'center';
-  cx.textBaseline = 'middle';
-  cx.fillStyle = I;
-  for (const [a, b, u] of hints) cx.fillText(String(u + 1), a + 11, b - 11);
 
   // handles, while the lines are yours to move
   if (editable()) {
@@ -467,13 +430,6 @@ function hit(px: number, py: number): Hit | null {
   return null;
 }
 cv.addEventListener('pointerdown', ev => {
-  if (blaming()) {
-    ev.preventDefault();
-    painting = true;
-    paint(...ptr(ev));
-    cv.setPointerCapture(ev.pointerId);
-    return;
-  }
   const [px, py] = ptr(ev), h = hit(px, py);
   if (!h) return;
   ev.preventDefault();
@@ -489,11 +445,6 @@ cv.addEventListener('pointerdown', ev => {
 });
 cv.addEventListener('pointermove', ev => {
   const [px, py] = ptr(ev);
-  if (blaming()) {
-    cv.style.cursor = 'crosshair';
-    if (painting) paint(px, py);
-    return;
-  }
   if (!grab) {
     const h = hit(px, py);
     cv.style.cursor = h ? (h.mode === 'probe' ? 'help' : h.mode === 'rot' ? 'alias' : 'grab') : 'default';
@@ -513,7 +464,7 @@ cv.addEventListener('pointermove', ev => {
     setLine(grab.i, [nn[0] * m, nn[1] * m, -(nn[0] * h[0] + nn[1] * h[1]) * m]);
   }
 });
-const endDrag = () => { grab = null; painting = false; };
+const endDrag = () => { grab = null; };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('lostpointercapture', endDrag);
@@ -534,7 +485,7 @@ function showCard(kind: Card): void {
   } else if (kind === 'thaw') {
     const n = S.nets.xor;
     $('endh').textContent = 'Backpropagation, 1986';
-    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter deciding which unit was to blame for each mistake; backprop works it out for every unit and every point at once.</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
+    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. ${S.wunits.xor ? `You solved it in the winter with ${S.wunits.xor} random units; backprop needed ${n?.h.length ?? 2}, because it trains every one of them.` : 'Backprop trains every unit at once.'}</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
     $('endstats').textContent = `The winter: ${minutes(S.t - (S.winterAt ?? S.t))}`;
     $('endok').textContent = 'Start designing';
     $('endalt').hidden = true;
@@ -652,7 +603,7 @@ function renderNet(n: Net): void {
 function renderUps(): void {
   const ups = C.UP.filter(u => C.visible(S, u));
   $('ups').innerHTML = ups.map(u => {
-    const c = C.cost(S, u), ok = S[u.cur] >= c, lv = u.once ? '' : ` <span class="lv">${S.lv[u.id]}</span>`;
+    const c = C.cost(S, u), ok = S[u.cur] >= c, lv = u.once ? '' : ` <span class="lv">${C.level(S, u)}</span>`;
     const price = !c ? 'Free' : u.cur === 'insight' ? `${fmt(c)} Insight` : fmt(c);
     return `<button class="up${u.once ? ' key' : ''}" data-u="${u.id}" aria-disabled="${!ok || !!S.scene}"><b>${u.name}${lv}</b><small>${u.desc}</small><span class="c">${price}</span></button>`;
   }).join('') +
@@ -674,22 +625,9 @@ function renderDs(): void {
     ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${C.done(S, d) ? ' ✓' : ''}</button>`).join('')
     : '';
 }
-/** the blame brushes: one per unit of the current winter network, and Nobody to erase */
-let blameKey = '';
-function renderBlame(): void {
-  const n = curNet(), el = $('blame');
-  el.hidden = !blaming();
-  if (el.hidden || !n) return;
-  if (brush >= n.h.length) brush = 0;
-  const key = `${S.ds}:${n.h.length}:${brush}`;
-  if (key === blameKey) return;
-  blameKey = key;
-  el.innerHTML = '<span>Blame</span>' + [...n.h.map((_, i) => i), -1]
-    .map(i => `<button class="chip" data-b="${i}" aria-pressed="${i === brush}">${i < 0 ? 'Nobody' : `Unit ${i + 1}`}</button>`).join('');
-}
 const HINT = {
   lab: 'You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind.',
-  winter: 'Each numbered line is a hidden unit that learns from its own mistakes. You say which unit is to blame: pick one, then paint points onto it. Correct samples earn Insight; mistakes cost 1.5 times as much.',
+  winter: 'Nobody can train a hidden layer, so it is wired at random: each faint line is a unit nobody chose, and only the output learns, by Widrow–Hoff, how much to trust each. Buy random units until the network can do the problem. Correct samples earn Insight, mistakes cost 1.5 times as much, and the mainframe fires blind.',
   spring: 'Backprop trains the network; you design it. Each faint line is a first-layer unit, and the shaded region is the whole network’s answer. Filled points are for training, hollow ones for testing.',
 };
 const pct0 = (a: number) => `${Math.round(a * 100)}%`;
@@ -711,14 +649,14 @@ function frame(): void {
   $('siglab').textContent = lab ? 'Signal' : 'Insight';
   $('sig').textContent = fmt(lab ? S.signal : S.insight);
   const rt = $('rate');
-  if (lab) {
+  if (lab || S.phase === 'winter') {
+    // samples fired blind: photocells in the lab, the mainframe (and Werbos's student) in the winter
     const ps = C.rate(S) * (a - C.K.LOSS * (1 - a)) * C.value(S);
-    rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from photocells`;
+    rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from ${lab ? 'photocells' : S.has.r_werbos ? 'the mainframe and a graduate student' : 'the mainframe'}`;
     rt.classList.toggle('neg', ps < 0);
   } else {
     const ct = C.citations(S);
-    rt.textContent = S.phase === 'winter' ? `${fmt(C.value(S))} per correct sample${S.has.r_werbos ? ` · a graduate student fires ${C.K.STUDENT} a second` : ' you fire'}`
-      : ct ? `${fmt(ct)} per second from citations` : 'Earned by proving problems';
+    rt.textContent = ct ? `${fmt(ct)} per second from citations` : 'Earned by proving problems';
     rt.classList.remove('neg');
   }
 
@@ -752,7 +690,7 @@ function frame(): void {
     cap.style.background = 'var(--red)';
   } else cap.style.display = 'none';
   $('acclab').textContent = rv ? `Accuracy on the ${rv.n} labels you have seen`
-    : S.phase === 'winter' ? 'Accuracy · the network you are teaching'
+    : S.phase === 'winter' ? 'Accuracy · random units, weighed by the output'
     : S.phase === 'spring' ? `Training accuracy · ${n?.epochs ?? 0} passes over ${C.points(S).length} points`
     : r === 3 ? `Accuracy · Widrow–Hoff, learning rate ${etaFmt(S.eta)}`
     : S.ds === 'xor' ? 'Accuracy · a line tops out at 75%'
@@ -789,12 +727,10 @@ function frame(): void {
     : C.act(S) ? 'Act 1 · The perceptron, 1958' : 'Act 0 · Threshold logic, 1943';
   $('dsname').textContent = S.scene ? 'XOR · Navy demonstration'
     : n?.h2 ? `${D.name} · ${n.h.length} + ${n.h2.length} hidden units`
-    : n ? `${D.name} · ${n.h.length} hidden unit${n.h.length === 1 ? '' : 's'}${n.trained ? '' : `, ${n.comb === 'and' ? 'red where all say red' : 'red where any says red'}`}` : D.name;
-  const ed = editable() && r === 0, bl = blaming();
+    : n ? `${D.name} · ${n.h.length} ${n.trained ? 'hidden' : 'random'} unit${n.h.length === 1 ? '' : 's'}` : D.name;
+  const ed = editable() && r === 0;
   $('flip').hidden = !ed;
-  $('reset').hidden = !ed && !bl;
-  $('reset').textContent = bl ? 'Clear blame' : 'Reset line';
-  renderBlame();
+  $('reset').hidden = !ed;
   const two = lab && !!S.has.lms && !sc;
   $('rules').hidden = !two;
   if (two) document.querySelectorAll<HTMLElement>('[data-r]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.r === 'lms') === S.lms)));
@@ -822,16 +758,21 @@ function frame(): void {
   }
   renderReview();
 
-  // the panel shows the whole network in the spring, else the threshold unit with the line you last touched
+  // the panel shows the whole network after the lab, else the threshold unit with the line you last touched
   // SVG elements have no hidden property, only the attribute
-  $('netsvg').toggleAttribute('hidden', !(sp && n));
-  $('unitsvg').toggleAttribute('hidden', !!(sp && n));
-  if (sp && n && now() - netT > 150) {
+  $('netsvg').toggleAttribute('hidden', !n);
+  $('unitsvg').toggleAttribute('hidden', !!n);
+  if (n && now() - netT > 150) {
     netT = now();
     renderNet(n);
   }
-  // otherwise the line you last touched, or in the winter the brush's unit
-  const w = units()[Math.min(bl ? Math.max(0, brush) : sel, units().length - 1)] ?? S.w;
+  // a winter unit just bought or rewired flashes on the plot
+  const fresh = n && !n.trained ? `${S.ds}:${n.edits ?? 0}` : '';
+  if (fresh !== freshKey) {
+    if (freshKey.split(':')[0] === S.ds && n?.edits) freshT = performance.now();
+    freshKey = fresh;
+  }
+  const w = units()[Math.min(sel, units().length - 1)] ?? S.w;
   $('t1').textContent = 'w₁ ' + w[0].toFixed(2);
   $('t2').textContent = 'w₂ ' + w[1].toFixed(2);
   $('tb').textContent = 'bias ' + w[2].toFixed(2);
@@ -844,7 +785,7 @@ function frame(): void {
   const lp = C.DATA[S.ds][S.last];
   $('lamp').setAttribute('fill', lp ? (C.predict(S, lp) > 0 ? 'var(--red)' : 'var(--blue)') : 'var(--line)');
 
-  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : S.lv[u.id]) : '')).join() + S.phase + !!S.scene + S.wall + Math.floor(S.hype);
+  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : C.level(S, u)) : '')).join() + S.ds + S.phase + !!S.scene + S.wall + Math.floor(S.hype);
   if (ns !== sig) { sig = ns; renderUps(); }
   const ds = S.ds + S.phase + JSON.stringify(S.has) + JSON.stringify(S.solved) + JSON.stringify(S.proved) + !!S.scene;
   if (ds !== psig) { psig = ds; renderDs(); }
@@ -856,6 +797,7 @@ function frame(): void {
 /* loop */
 const awayNote = (sec: number, g: number) => spring()
   ? `Away ${Math.round(sec / 60)} min: citations earned ${fmt(g)} Insight (no training while away).`
+  : S.phase === 'winter' ? `Away ${Math.round(sec / 60)} min: the mainframe earned ${fmt(g)} Insight (no rewiring while away).`
   : `Away ${Math.round(sec / 60)} min: photocells earned ${fmt(g)} signal (no learning while away).`;
 function loop(now: number): void {
   let real = (now - last) / 1000;
@@ -891,7 +833,7 @@ function loop(now: number): void {
       say('wall');
       showCard('act1');
     } else if (k === 'thaw') {
-      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, sharing out the blame for every point at once. You spent the winter doing that by hand.`);
+      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, with ${S.nets.xor?.h.length ?? 2} units it trained itself.${S.wunits.xor ? ` The winter needed ${S.wunits.xor} random ones.` : ''}`);
       say('newsreel2');
       say('spring');
       showCard('thaw');
@@ -933,14 +875,7 @@ $('flip').addEventListener('click', () => {
 });
 $('reset').addEventListener('click', () => {
   if (S.phase === 'lab') S.w = [1, 0.3, 0];
-  else C.clearBlame(S);
   resetHandles();
-});
-$('blame').addEventListener('click', e => {
-  const b = closestData(e, 'b');
-  if (b === undefined) return;
-  brush = Number(b);
-  blameKey = '';
 });
 $('rules').addEventListener('click', e => {
   const r = closestData(e, 'r');

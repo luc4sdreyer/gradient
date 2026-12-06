@@ -1,6 +1,6 @@
 # Gradient: the winter
 
-The winter runs from the end of Act 1 to backpropagation: 1969 to 1986. The money is gone, the machines are gone, and the act ends with backprop learning XOR on the screen where it failed. This document records four proposals for how to play it, the decision (A) and A's design.
+The winter runs from the end of Act 1 to backpropagation: 1969 to 1986. The money is gone, the machines are gone, and the act ends with backprop learning XOR on the screen where it failed. This document records two rounds of proposals for how to play it. In the first, A ("You are backprop") was chosen, built and played, and wasn't fun. The second round diagnoses why and proposes E to H; E (random hidden units) is the current design.
 
 ## What the prototype's playtest said
 
@@ -15,7 +15,7 @@ The bot spent about 8 minutes in that winter. The Act 2 design budgets about 15.
 
 ## Four proposals
 
-### A. You are backprop (chosen)
+### A. You are backprop (chosen, built, set aside)
 
 The winter's real unsolved problem was credit assignment: when a network gets a point wrong, which hidden unit is to blame? The player does that job.
 
@@ -73,7 +73,9 @@ Antimatter Dimensions' way of starting over without a reset: replay old content 
 
 **Why A:** it's the only proposal where the backprop run pays off something you did, so the reward the playtest liked becomes stronger. It's also the only one where the research upgrades' effects come out of the history: a hint, then partial automation, then all of it.
 
-## A in detail
+## A as built (set aside in round 12)
+
+Kept as a record of what was tried; the prototype no longer plays it.
 
 ### The rule you play
 
@@ -116,6 +118,103 @@ Each step automates part of what the player was doing, ending with backprop doin
 
 ### What changes in the prototype
 
-- XOR's blobs are a little tighter (spread 0.14, was 0.17), so its two blue corners can each be separated from the red points with a margin like the island's and the L's.
+- XOR's blobs were a little tighter (spread 0.14, was 0.17), so its two blue corners could each be separated from the red points with a margin like the island's and the L's. E put them back to 0.17.
 - The state gains a blame list per hand-wired network, so the save moves up a version (`gradient-proto-v9` after merging the spring).
 - The bot reads each problem, then paints the blame its known wiring implies, as it used to set the known lines.
+
+## Second round: why A wasn't fun
+
+Lucas's verdict on A, played (decision log, round 12): the XOR-by-hand mechanic "just isn't fun". Placing lines (the first winter) and assigning blame (A) failed in the same ways, so a better puzzle isn't the fix:
+
+1. **A puzzle, not a loop.** Each problem has one answer, found once; after that you click Fire or wait. Nothing grows from the decision. The genre's engine is production racing against cost, and the winter had neither until Werbos.
+2. **The wrong place on the interactivity spectrum.** The design guide says to alternate heavy active play with enforced idleness. The winter sits between the Navy demonstration and the spring, the two most hands-on stretches of the game, yet both designs made it the most manual part.
+3. **Automation of a job that never got rote.** "When a task becomes rote, the cure should be something the player earns." Three puzzles never become rote, so Werbos taking over felt like nothing.
+4. **Indirect control.** Act 0's line is fun because you drag it and it moves. Painting blame and waiting a second or two for units to drift lost that.
+
+### E. Random hidden units: Rosenblatt's answer (chosen)
+
+The Mark I perceptron had a layer of association units wired at random and never trained (Rosenblatt, *Principles of Neurodynamics*, 1962). Nobody could train a hidden layer, so you buy random ones.
+
+- **What you do:** each purchase adds a fixed random line to the current problem. The output unit learns how much to trust each, by the Widrow–Hoff rule you earned in Act 1. Accuracy climbs as the lines pile up.
+- **The loop:** units cost Insight at rising prices; better accuracy earns more Insight per sample (60% is break-even, as always), and a mainframe fires samples blind from the start, so the winter is the idle valley between two active stretches. Fire still earns, and your own streak still proves a problem solved.
+- **How it feels like starting over:** a messy plot, one cheap unit at a time.
+- **Measured** while proposing it (median of 12 random draws, least-squares output): XOR reached 94% with 8 random units and 98% with 12; the island 93% with 12 and 96% with 16; the L 94% with 12 and 98% with 20.
+- **The payoff:** backprop does XOR with 2 units where you needed a dozen random ones. A number shrinking is an idle game's reward.
+- **The research chain** follows the history: Linnainmaa redraws units that contribute nothing, Werbos nudges every unit along the gradient (partial training), and backprop trains them all.
+- **Genre systems:** generators against exponential costs, multipliers (proofs), enforced idleness, earned automation.
+
+### F. Features by hand
+
+Through the 70s and 80s people engineered features by hand. You buy named features (x², y², x·y, |x|, the distance from a point) and the perceptron's line bends into a curve.
+
+- **Gain:** XOR collapses with one purchase of x·y, a real "aha". The 1986 paper was titled "Learning representations by back-propagating errors", so "backprop learns the features you bought" is a strong payoff.
+- **Cost:** choosing what to give the network is close to the spring's "choose the units", and each problem again has one right answer.
+
+### G. Batch jobs on a shared mainframe
+
+No real-time computing: you fill in a job card (which problem, how many random hidden layers to try), submit it, and the results come back minutes later. Jobs queue and run while you're away.
+
+- **How it feels like starting over:** time slows down, from live photocells to overnight punch cards.
+- **Genre systems:** timed actions, queues and offline progress, which the game already has.
+- **Cost:** drifts towards B's research economy, kept for later, and turns into padding unless what goes on the card is a real decision.
+
+### H. A short winter
+
+A 2–3 minute interlude: a newsreel and the three research purchases, paid with Insight held over from Act 1. Hevipelle's regret about Antimatter Dimensions' Time Dilation (the design guide) says weak content is worse than none.
+
+- **Gain:** the cheapest, and it gives the spring room. Backprop's payoff points back to the hour of moving lines by hand in Acts 0–1.
+- **Cost:** the feeling of starting over mostly goes.
+
+### Side by side
+
+| | E. Random units | F. Features | G. Batch jobs | H. Short winter |
+| --- | --- | --- | --- | --- |
+| A loop that grows a number | Yes: units bought → accuracy → Insight | Partly | Yes, through queued jobs | No |
+| Place on the spectrum | The idle valley | Mixed | The idle valley | Barely there |
+| Backprop payoff | A dozen random units → 2 trained | Learns your features | Answers come instantly | Points back to Act 0 |
+| Overlaps with | Nothing much | The spring | B, kept for later | Nothing |
+| Build cost | Medium | Medium | Medium–high | Lowest |
+
+**Why E:** it answers all four problems. It is a loop rather than a puzzle, it is quiet between two active stretches, its automation is the Widrow–Hoff rule you earned in Act 1, and the plot changes the moment you buy.
+
+## E in detail
+
+### The rules
+
+- **The network.** Each winter problem has its own hidden layer of threshold units. Unit k is a line through a random point of the data's box at a random angle, drawn from the problem's own seeded sequence, so a run is repeatable. Every problem starts with 2.
+- **The output.** It takes the units' ±1 answers and a bias, with the weights Widrow–Hoff settles on: least squares, solved directly, with a little ridge to keep them finite. A new unit starts with no say and the output eases onto its new weights in about a second, so a purchase visibly lands.
+- **Buying units.** "Random unit" is in the shop, bought for the problem in hand, up to 40. Prices grow ×1.3 per unit from 12 Insight on XOR, 25 on the island and 40 on the L. Each problem keeps its own units.
+- **Income.** As in Act 0: a correct sample earns the problem's value (×1, ×1.5, ×2, times 1.1 per problem solved), a mistake costs 1.5 times as much, so 60% breaks even. A time-shared mainframe fires 1 sample a second blind, offline too; your own Fire adds to it. Every network starts above break-even (XOR 72%, the island 84%, the L 79%), so the winter never starts at a dead stop.
+- **Solving.** Your own streak, as everywhere: 30 correct in a row on XOR, 40 on the island, 50 on the L. At 88% a 30-streak takes about 390 samples on average, at 95% about 70, so buying to the mid-90s is the better plan, without being forced.
+- **No dips.** Least squares minimises squared error, not mistakes, so an extra unit can lower accuracy. The seeds were chosen so that each problem's sequence never loses more than half a point as units are bought:
+
+| Units | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 20 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| XOR | 72% | 82% | 88% | 91% | 98% | 98% | 98% | 99% | 100% |
+| Island | 84% | 87% | 87% | 88% | 89% | 92% | 94% | 95% | 96% |
+| L | 79% | 84% | 89% | 91% | 91% | 95% | 96% | 96% | 99% |
+
+### What the player sees
+
+- Faint lines for the units, the shaded region for the network's answer, and wrong points circled. A unit just bought or rewired flashes in ink and fades over 1.5 s.
+- The network diagram that the spring uses, here showing the hidden layer growing and the output weights, the only thing that learns.
+- "XOR · 8 random units" above the plot, and "per second from the mainframe" under Insight, in red when the network is below break-even.
+- The backprop card and log compare: XOR needed so many random units in the winter, backprop needs 2.
+
+### The research chain
+
+| Research | Cost | Requires | Effect |
+| --- | --- | --- | --- |
+| Reverse-mode differentiation (Linnainmaa, 1970) | 180 Insight | XOR solved | Every 15 s the unit with the smallest output weight is rewired at random. The new line is kept only if the network gets fewer points wrong (or as many, with a smaller squared error), so accuracy only ever rises. From 4 units it takes XOR from 82% to 91% in a minute and 99% in 3. |
+| Errors, propagated backwards (Werbos, 1974) | 700 Insight | Island solved | Every line moves down the gradient of the squared error, through a smooth stand-in for its threshold, and the output refits. A graduate student fires 2 samples a second. |
+| Backpropagation (Rumelhart, Hinton and Williams, 1986) | 2,500 Insight | L solved | Smooth units, all trained at once: the spring begins, and 2 units learn XOR on screen. |
+
+### Pacing
+
+The attentive bot spends 11:01 in the winter: XOR at 1:13 with 8 units, the island at 4:58 with 11, the L at 7:18 with 9, and backprop at 11:01. The novice spends 12:23. The Act 2 design budgets about 15 minutes. The blame winter took 6:37 and 8:05.
+
+### What to watch in playtest
+
+- Whether buying units feels like a loop or a shopping list: the line flash and the diagram are the feedback.
+- Whether Linnainmaa's rewiring reads as the research working: one flash every 15 s and accuracy creeping up.
+- The stretch between Werbos and backprop (2.5 minutes for the bot) has nothing new to buy: the idle valley, or a dead stretch.

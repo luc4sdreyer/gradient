@@ -91,7 +91,7 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
 
 test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
   await jump(page, 'cloud');
-  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0 } });
+  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, unit: 0 } });
   const px = await plot(page);
   const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
   const before = await state(page);
@@ -158,7 +158,9 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   expect(k.ds).toBe('xor');
   await expect(page.locator('#era')).toHaveText('The AI Winter · 1969–1986');
   await expect(page.locator('#siglab')).toHaveText('Insight');
-  await expect(page.locator('#sig')).toHaveText('0');
+  expect(k.signal).toBe(0);
+  expect(k.insight).toBeLessThan(5); // only what the mainframe has earned since
+  await expect(page.locator('#rate')).toContainText('from the mainframe');
   await expect(page.locator('[data-u="cell"]')).toHaveCount(0);
   await expect(page.locator('#ins')).toBeHidden();
   await expect(page.locator('#log li').first()).toContainText('Lighthill');
@@ -230,40 +232,30 @@ test('Act 1: the promise puts press upgrades on sale, each adding Hype; the fina
   await expect(page.locator('#log')).toContainText('conscious of its existence');
 });
 
-test('in the winter you are backprop: paint the blame, the units learn it, and correct samples earn Insight', async ({ page }) => {
+test('in the winter you buy random units: each adds a line, accuracy climbs, the mainframe earns, and your streak solves', async ({ page }) => {
   await jump(page, 'winter');
-  await expect(page.locator('#blame [data-b]')).toHaveText(['Unit 1', 'Unit 2', 'Nobody']);
+  await expect(page.locator('#dsname')).toHaveText('XOR · 2 random units');
   await expect(page.locator('#flip')).toBeHidden();
-  await expect(page.locator('#reset')).toHaveText('Clear blame');
-  /** drags the brush back and forth over a square around (x, y); measures the plot each time, as clicking a chip can scroll */
-  const scribble = async (x: number, y: number) => {
-    const px = await plot(page), r = 0.36;
-    await page.mouse.move(...px(x - r, y + r));
-    await page.mouse.down();
-    for (let k = 0, yy = y + r; yy >= y - r; k++, yy -= 0.06) await page.mouse.move(...px(k % 2 ? x - r : x + r, yy), { steps: 6 });
-    await page.mouse.up();
-  };
-  // XOR's blue corners: top left on unit 1, bottom right on unit 2
-  await scribble(-0.5, 0.5);
-  await page.click('[data-b="1"]');
-  await expect(page.locator('[data-b="1"]')).toHaveAttribute('aria-pressed', 'true');
-  await scribble(0.5, -0.5);
-  const blame = (await state(page)).nets.xor!.blame;
-  const D = C.DATA.xor;
-  expect(blame.filter((b, i) => b === 0 && D[i]!.x < 0).length).toBeGreaterThan(25);
-  expect(blame.filter((b, i) => b === 1 && D[i]!.x > 0).length).toBeGreaterThan(25);
-  expect(blame.every((b, i) => b === -1 || D[i]!.t < 0)).toBe(true); // red points take no blame
-  // the units learn it by themselves, and firing proves it
-  await expect.poll(async () => page.evaluate(() => window.gradient.core.accuracy(window.gradient.state)), { timeout: 10000 }).toBe(1);
-  for (let i = 0; i < 120 && !(await state(page)).solved.xor; i++) await page.click('#fire');
+  await expect(page.locator('#reset')).toBeHidden();
+  await expect(page.locator('#netsvg')).toBeVisible();
+  await expect(page.locator('#rate')).toContainText('from the mainframe');
+  const acc = () => page.evaluate(() => window.gradient.core.accuracy(window.gradient.state));
+  const start = await acc();
+  expect(start).toBeGreaterThan(0.6);
+  expect(start).toBeLessThan(0.8);
+  // buy units until the network can do XOR
+  await setState(page, { insight: 1e5 });
+  for (let k = 0; k < 8; k++) await page.click('[data-u="unit"]');
+  await expect(page.locator('#dsname')).toHaveText('XOR · 10 random units');
+  await expect(page.locator('[data-u="unit"] .lv')).toHaveText('10');
+  await expect.poll(acc, { timeout: 5000 }).toBeGreaterThan(0.95);
+  // firing proves it
+  for (let i = 0; i < 200 && !(await state(page)).solved.xor; i++) await page.click('#fire');
   expect((await state(page)).solved.xor).toBe(true);
+  expect((await state(page)).wunits.xor).toBe(10);
   await expect(page.locator('#log')).toContainText('XOR, solved');
-  expect((await state(page)).insight).toBeGreaterThan(0);
   await expect(page.locator('[data-u="p_island"]')).toBeVisible();
   await expect(page.locator('[data-u="r_linn"]')).toBeVisible();
-  // Clear blame starts the problem again
-  await page.click('#reset');
-  expect((await state(page)).nets.xor!.blame.every(b => b === -1)).toBe(true);
 });
 
 test('backprop ends the winter and learns XOR on screen', async ({ page }) => {
@@ -361,7 +353,7 @@ test('progress is saved in the browser and survives a reload', async ({ page }) 
 });
 
 test('a save from an hour ago earns photocell signal offline', async ({ page }) => {
-  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0, ws: 0, data: 0 }, saved: Date.now() - 3600e3 };
+  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0, ws: 0, data: 0, unit: 0 }, saved: Date.now() - 3600e3 };
   // planted before the page's scripts run: the old page saves over it as it unloads
   await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(s)]);
   await page.reload();

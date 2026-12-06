@@ -4,8 +4,8 @@ Idle game about recursive self-improvement. TypeScript run without a build step 
 types; tools/serve.ts strips them for the browser), pnpm. `pnpm build` emits dist/ for hosting.
 Read docs/handover.md for the design principles and the prototype's decision log before
 changing gameplay: each tuned value and rule there has a playtest reason.
-The game runs in phases with no reset (`State.phase`): `lab` (Acts 0–1), `winter` (you assign
-blame to hidden units, Insight, research), `spring` (backprop; Act 2's first chapter: you design networks,
+The game runs in phases with no reset (`State.phase`): `lab` (Acts 0–1), `winter` (random
+hidden units bought with Insight, research), `spring` (backprop; Act 2's first chapter: you design networks,
 prove them on held-out test points, and earn Insight from proofs and citations). The first
 prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
 

@@ -54,7 +54,7 @@ In Act 2 the player stops touching weights and starts designing networks: backpr
 
 ## Opening: the winter as an interlude
 
-> **As built:** the prototype's winter follows docs/winter-design.md, which supersedes the mechanics below. The player teaches a hidden layer by assigning blame, and the research chain automates that job until backprop takes over. The 15-minute budget and the research chain's history still apply.
+> **As built:** the prototype's winter follows docs/winter-design.md, which supersedes the mechanics below. Nobody can train a hidden layer, so the player buys units wired at random, as Rosenblatt's Mark I was, and the output learns to weigh them; the research chain improves the units until backprop trains them all. The 15-minute budget and the research chain's history still apply.
 
 The winter should be a short, quiet stretch of about 15 minutes in which money is gone and only thinking pays. It is the breath between Act 1's collapse and Act 2's rise, and it sets up the act's first big payoff: XOR solved on the same screen where it failed.
 
