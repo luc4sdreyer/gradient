@@ -78,6 +78,8 @@ runs.forEach((r, i) => {
   console.log(`  Missed review deadlines: ${r.misses.length ? r.misses.map(clock).join(', ') : 'none'}`);
   const held = Object.entries(r.insightAt).map(([k, n]) => `${milestoneName(k)} ${Math.round(n)}`).join(', ');
   console.log(`  Lab: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; earned ${r.life.toExponential(2)}`);
+  const wu = Object.entries(r.wunits).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ');
+  console.log(`  Winter: random units at the end ${wu || 'none'}`);
   console.log(`  Insight left after each winter and spring purchase: ${held || 'none'}`);
   if (r.buys.length) {
     const gaps = r.buys.slice(1).map((t, i) => t - r.buys[i]!).sort((a, b) => a - b), q = (f: number) => clock(gaps[Math.floor(f * (gaps.length - 1))] ?? 0);

@@ -4,8 +4,8 @@ Idle game about recursive self-improvement. TypeScript run without a build step 
 types; tools/serve.ts strips them for the browser), pnpm. `pnpm build` emits dist/ for hosting.
 Read docs/handover.md for the design principles and the prototype's decision log before
 changing gameplay: each tuned value and rule there has a playtest reason.
-The game runs in phases with no reset (`State.phase`): `lab` (Acts 0–1), `winter` (hand-wired
-hidden layers, Insight, research), `spring` (backprop; Act 2's first chapter: you design networks,
+The game runs in phases with no reset (`State.phase`): `lab` (Acts 0–1), `winter` (random
+hidden units bought with Insight, research), `spring` (backprop; Act 2's first chapter: you design networks,
 prove them on held-out test points, and earn Insight from proofs and citations; a research list of
 training techniques, and graduate students who sweep the learning rate and rule out bands of it). The first
 prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
@@ -27,7 +27,7 @@ prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
 - Economy changes: try them with `pnpm pace --set ...` first, then put the values into
   src/core.ts, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
   src/playtest.ts. Say in the commit how the milestone times moved.
-- The save key `gradient-proto-v9` and the state field `v: 9` (src/main.ts, src/core.ts
+- The save key `gradient-proto-v10` and the state field `v: 10` (src/main.ts, src/core.ts
   `State` and `fresh()`) go up together whenever the state shape changes.
 - TypeScript: erasable syntax only (no enum, namespace or parameter properties; `tsc` enforces
   it), import local files with their `.ts` extension, and `import type` for types.

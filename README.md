@@ -6,7 +6,8 @@ improving has replaced you. Working title.
 
 The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron, Navy
 reviews, Hype and the Widrow–Hoff rule, and the Navy demonstration; then the AI Winter: no
-machines and no money, hidden layers wired by hand for Insight, and the research that ends with
+machines and no money. Nobody can train a hidden layer, so you buy units wired at random and the
+output learns to weigh them, for Insight; the research that improves them ends with
 backpropagation learning XOR on screen; then Act 2's first chapter, the spring of 1986–1990: you
 design networks (units, a second layer, the learning rate, more data), backprop trains them, and
 each one is proved on held-out test points for Insight. Research adds momentum, early stopping,
@@ -47,9 +48,9 @@ Run `pnpm exec playwright install chromium` once before the browser checks.
 ### Tuning with the pacing bot
 
 The bot plays the real rules from `src/core.ts` at 3 clicks a second, sees only revealed labels,
-probes near its line and buys greedily. In the winter it takes 45 seconds to work out each
-wiring, then applies a known one; it stops when backprop has learned XOR. It learns faster than a person, so its times are a
-lower bound. Everything is seeded, so a run is fully deterministic, and
+probes near its line and buys greedily. In the winter it buys random units for the problem in
+hand until it is solved; in the spring it builds a network it knows works, and it stops when the
+last spring problem is proved. It learns faster than a person, so its times are a lower bound. Everything is seeded, so a run is fully deterministic, and
 `test/pace-baseline.json` pins its milestone times.
 
 ```sh

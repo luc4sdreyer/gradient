@@ -5,8 +5,9 @@
 // probes the unknown point nearest its line when it can afford to, fires 3 times a second and
 // buys greedily. In Act 1 it works on the open Navy review's dataset (otherwise the best-paying
 // one), uses the perceptron on clean data and Widrow–Hoff on overlapping data, and tunes the
-// learning rate by trying the neighbouring settings and keeping the best. In the winter it spends THINK seconds on each new problem, then wires the
-// known solution and fires; it enters the winter shortly after Act 1 ends. In the spring it reads
+// learning rate by trying the neighbouring settings and keeping the best. It enters the winter
+// shortly after Act 1 ends; there it fires and buys random units for the problem in hand whenever
+// they are cheap next to the next problem or research. In the spring it reads
 // each problem, then builds a network it knows works (PLAN), with the learning rate that suits the
 // techniques owned; draws new starting weights if a proof
 // hasn't come within STUCK seconds, and stops when Checkerboard is proved, the end of the
@@ -19,7 +20,7 @@
 // Everything is seeded (datasets and the bot's rng), so a run is fully deterministic.
 
 import type * as Core from '../src/core.ts';
-import type { Combiner, LevelId, SpringId, State, Weights, WinterId } from '../src/core.ts';
+import type { LevelId, SpringId, State, Weights, WinterId } from '../src/core.ts';
 
 type CoreModule = typeof Core;
 /** the lab's levels, which the Jump to presets copy */
@@ -37,6 +38,8 @@ export interface BotRun {
   levels: Record<LevelId, number>;
   /** Insight held right after each winter purchase */
   insightAt: Record<string, number>;
+  /** the random units each winter problem had when the winter ended */
+  wunits: Partial<Record<WinterId, number>>;
   life: number;
   thawed: boolean;
   /** the spring's last problem was proved: the prototype is finished */
@@ -73,7 +76,7 @@ const ETAS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1];
 const DT = 0.1; // simulation step, seconds
 const MAX_STEPS = 180 * 600; // three hours of game time
 const CARD = 15; // seconds reading the Act 1 card before entering the winter
-const THINK = 45; // seconds working out how to wire each winter problem, or design each spring network
+const THINK = 45; // seconds working out how to design each spring network
 const STUCK = 150; // seconds without a proof before the bot draws new starting weights
 /** the network the bot builds for each spring problem: units in each layer and the learning rate,
     which moves with the techniques bought: plain, with momentum, with online updates, with both */
@@ -90,21 +93,11 @@ export const planLr = (s: State, d: SpringId): number => {
   return s.has.t_mom && s.has.t_batch ? p.both : s.has.t_mom ? p.mom : s.has.t_batch ? p.batch : p.lr;
 };
 
-/** a hand-wiring that solves each winter problem (the unit tests check these too) */
-export const wiring = (C: CoreModule): Record<WinterId, { h: Weights[]; comb: Combiner }> => ({
-  // a band along the diagonal: red between two lines (99.3%: the blobs overlap by one point)
-  xor: { h: [[Math.cos(2.356), Math.sin(2.356), 0.45], [Math.cos(5.341), Math.sin(5.341), 0.4]], comb: 'and' },
-  // the triangle's three sides, red inside: −n·p + n·c + r ≥ 0
-  island: { h: C.ISLAND.normals.map((n): Weights => [-n[0], -n[1], C.ISLAND.r + n[0] * C.ISLAND.c[0] + n[1] * C.ISLAND.c[1]]), comb: 'and' },
-  // the two half-planes, red on either
-  ell: { h: C.ELL.lines.map((w): Weights => [...w]), comb: 'or' },
-});
-
 /** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
 export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
-  const insightAt: Record<string, number> = {}, WIRING = wiring(C);
+  const insightAt: Record<string, number> = {};
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0, stuck = 0, finished = false;
   const buys: number[] = [], springAt: Record<string, Record<LevelId, number>> = {};
   const misses: number[] = [];
@@ -180,15 +173,6 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     } else if (C.rule(s) === 0 && s.solved[s.ds] && C.BEST[s.ds]) {
       const b = C.BEST[s.ds]!;
       s.w = [b.w[0], b.w[1], b.w[2] + play.slack * b.m];
-    }
-
-    // the winter: think, then wire the known solution
-    if (s.phase === 'winter' && since > THINK && C.isWinterId(s.ds)) {
-      const n = C.net(s)!, wiring = WIRING[s.ds];
-      if (n.comb !== wiring.comb || n.h[0]![2] !== wiring.h[0]![2]) {
-        wiring.h.forEach((w, i) => C.setUnit(s, i, [...w]));
-        C.setComb(s, wiring.comb);
-      }
     }
 
     // the spring: read the problem, then build the planned network; redraw weights if stuck.
@@ -285,6 +269,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     snap,
     levels: { ...s.lv },
     insightAt,
+    wunits: { ...s.wunits },
     life: s.life,
     thawed: s.thawed,
     finished,
@@ -307,8 +292,8 @@ const NAMES: Record<string, string> = {
   pr_nyt: 'The New York Times', pr_popsci: 'Popular science feature', pr_book: 'Principles of Neurodynamics',
   pr_congress: 'Congressional briefing',
   xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
-  solve_xor: 'XOR wired by hand', p_island: 'Island bought', solve_island: 'Island wired',
-  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L wired', r_werbos: 'Werbos (1974)',
+  solve_xor: 'XOR taught by hand', p_island: 'Island bought', solve_island: 'Island taught',
+  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L taught', r_werbos: 'Werbos (1974)',
   r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',
   proved_xor: 'XOR proved', ws1: 'Workstation 1', ws2: 'Workstation 2', ws3: 'Workstation 3', ws4: 'Workstation 4', ws5: 'Workstation 5', ws6: 'Workstation 6', ws7: 'Workstation 7', data1: 'More data 1', data2: 'More data 2', p_rings: 'Rings bought', proved_rings: 'Rings proved',
   p_moons: 'Two moons bought', proved_moons: 'Two moons proved', r_deep: 'Two hidden layers',
@@ -331,6 +316,7 @@ export interface PaceSummary {
   probes: Record<string, number>;
   levels: Record<LevelId, number>;
   insightAt: Record<string, number>;
+  wunits: Partial<Record<WinterId, number>>;
 }
 export function summary(r: BotRun): PaceSummary {
   return {
@@ -339,5 +325,6 @@ export function summary(r: BotRun): PaceSummary {
     probes: r.probes,
     levels: r.levels,
     insightAt: Object.fromEntries(Object.entries(r.insightAt).map(([k, v]) => [k, Math.round(v)])),
+    wunits: r.wunits,
   };
 }
