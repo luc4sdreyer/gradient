@@ -1,0 +1,205 @@
+# Gradient: handover for Claude Code
+
+Dec 6, 2026 · @Lucas Dreyer
+
+## What this is
+
+This doc carries everything about the Gradient project that is not already in the three downloaded files: the original concept, why the prototype is the way it is, its tuned numbers, the test tools, known problems and the next steps. Read the three files for their own content; this one explains how they fit together and what to do next.
+
+| File | What it is | Status |
+| --- | --- | --- |
+| The Design of Idle Games | Research on idle-game design: the core maths, prestige, unfolding, automation, offline progress, the genre in 2025–26, a design checklist | Reference; stable |
+| Gradient prototype (index.html) | Playable single-file prototype of Acts 0 and 1, vanilla JavaScript, no build step | Working draft; its prestige structure is now out of date (see Known issues) |
+| Gradient: Act 2 design | Design for the whole 10-hour arc and a detailed Act 2 (backprop to ImageNet), with alternatives and open questions | The current design direction |
+
+**Gradient** is a working title. The game is an idle/incremental game about recursive self-improvement (RSI): it starts with a single threshold unit in 1943 and ends at a singularity, and the player is gradually replaced by the thing they are improving.
+
+## Vision and design principles
+
+These principles came out of Lucas's playtest feedback on the prototype. Treat them as settled unless he reopens them.
+
+**Reference games.** Lucas's favourites are Realm Grinder, Antimatter Dimensions, Universal Paperclips and Swarm Simulator. Paperclips is the model for the overall shape; Antimatter Dimensions for layered automation.
+
+**Principles:**
+
+1. **The player is what gets automated.** Each new automation is the AI taking over a job the player was doing. It should arrive just after that job has become tedious: Hebb taking over after Drift is the example Lucas said "feels really good".
+2. **Start at the smallest scale.** A single McCulloch–Pitts unit in 1943, with the player as its learning rule.
+3. **Problems (datasets) are the main progression.** A new one must feel earned, never handed over in seconds.
+4. **Problems should need understanding, not just clicks.** Hidden labels, probing and streaks exist so the player has to work out where the boundary is.
+5. **Progress comes from Fire and purchases.** Nothing advances on its own; the player fires samples and buys the next problem.
+6. **Scenes, not traps.** When something cannot be fixed (XOR on a single layer), present it as a scene the player watches: the interface locks and signal drains, as a metaphor for public confidence collapsing. Afterwards nothing stays locked. A player should never be left trying to fix the impossible.
+7. **A long first run.** The first prestige comes after 6 to 12 hours of active play, like Paperclips, at a point that feels like a satisfying place to stop. The Act 2 design recommends putting it at the singularity ending, about 10 hours in.
+8. **Direct controls.** Pointer movement must map roughly onto the line's position and rotation, with no snapping and no losing the line when the pointer leaves the plot.
+9. **Every work-in-progress build has playtest tools:** jump to any stage, speed controls, and buttons to add resources.
+10. **Grounded in real history.** Dramatised events are allowed but must be known as such (the Navy demonstration of XOR is invented; the 1958 press coverage and Minsky and Papert's 1969 book are real).
+
+## The original concept pitch
+
+The act-by-act arc in the Act 2 design supersedes the first pitch's act table. These parts of the pitch are not written down anywhere else and still stand as the plan for the late game.
+
+**The ending is a zero-player game.** By Act 5 the player approves the AI's changes to itself, then it stops asking. The genre's drift from playing to planning becomes the story, and an idle game with no player left is the punchline.
+
+**The late-game mechanic is the RSI equation.** Model capability as:
+
+```latex
+\frac{dI}{dt} = k \cdot I^{p}
+```
+
+- p below 1: polynomial growth; exponential costs win; normal idle balance.
+- p equal to 1: exponential growth, neck and neck with costs.
+- p above 1: capability becomes infinite at a finite time.
+
+```latex
+t^{*} = \frac{I_0^{\,1-p}}{(p-1)\,k}
+```
+
+Late-game upgrades raise p itself, the AI improving how it improves. When p crosses 1 the game changes character; above 1 the ending is certain and a countdown to t\* can be shown. This needs break\_eternity.js for the final numbers.
+
+**ML ideas mapped onto idle mechanics:**
+
+- Prestige as distillation: a smaller student model keeps part of the teacher's ability, so a formula such as the square root of peak capability reads as the distillation ratio. (Option B for the first prestige in the Act 2 design uses this.)
+- Checkpoints as permanent upgrades that carry between runs.
+- Spend or hold: compute for training versus serving (now part of the Act 2 design).
+- A build choice per run, like Realm Grinder's factions: supervised, reinforcement learning, self-play or evolutionary.
+- An optional oversight or alignment constraint. Paperclips' trust and the game AI Lab already do this, so it needs its own angle.
+
+**Prior art found in one quick web search** (none of them make the player the thing being replaced):
+
+- *Perceptron – An Idle Game* (mobile, 2020): a neural-network-themed idle game with nodes, training, data and prestige.
+- An upcoming Steam programming puzzle game (planned for Q1 2027) that follows the same history, from the 1958 perceptron to attention, by having the player write the training code.
+- *AI Lab*: capability against safety, with alignment decay.
+- *AI Lab: Cyber Simulator*: a generic scale-up from a small model to AGI and a singularity.
+
+## Prototype decision log
+
+The prototype went through five rounds of playtest feedback in one day. Each change below has a reason; do not undo one without knowing why it was made.
+
+| Round | Lucas's feedback | What changed | Why |
+| --- | --- | --- | --- |
+| 1 | First build | Drag the line by hand; Hebb, then the perceptron; noisy and XOR datasets; a wall after 90 s on XOR; AI Winter as a prestige reset; Insight held for a bonus or spent on perks; Hidden layer as the ending | Smallest playable version of Acts 0–1 |
+| 2 | Act 0 is fun but ends too soon and is trivial; XOR should not earn signal (negative with a warning might be fun) | A six-problem ladder (AND, OR, NAND, Cloud, Narrow gap, Drift); a margin bonus for centring the line; a permanent multiplier per solved problem; Hebb requires Drift; a mistake costs 1.5× a correct answer, so 60% accuracy breaks even; a red warning below break-even | With plus or minus 1 per sample, XOR still came out slightly positive, because the thrashing perceptron sits near 53% |
+| 3 | Much too fast; solving by holding is too easy; Fire and upgrades should move the player through datasets | Problems are solved by a streak of correct samples; each next problem is bought; a slower economy; a streak meter | Holding accuracy for a few seconds required no play. Also fixed: re-selecting the current dataset reset the streak |
+| 4 | How does XOR lead to the winter? XOR should be free and a scene, signal draining as confidence collapses; after it, go back and build Insight; XOR must not lock again | XOR became "The Navy demonstration": free, a 40 s scene with the interface locked, signal falling to zero on a fixed schedule, story lines at 10, 20 and 30 s. Afterwards the winter is unlocked and every dataset is free to use | The old hidden 60 s timer paused when the player switched away, so a sensible player trying to stop the losses never reached the winter |
+| 5 | Problems before Hebb are still too easy; need playtest skips; the line controls are brittle; why does Insight grow while idling on XOR? | Hidden labels until a problem is solved; clicking a grey point probes its label for 4× the dataset's value; photocells fire blind; the streak counts only the player's own Fire; Drift's labels fade after 15 s; a Jump to menu; new line controls; Insight counts net signal change | Photocells were revealing labels and building streaks for free. Insight counted gross positive batches, so lucky XOR batches added to it while signal sat at zero |
+| 6 | Move the first prestige to 6–12 hours, like Paperclips | The Act 2 design and its 10-hour arc | Not yet applied to the prototype (see Known issues) |
+
+## Prototype technical state
+
+The prototype is one 452-line HTML file of vanilla JavaScript with no dependencies, apart from the Archivo font from Google Fonts. All game rules live in one pure block that runs in Node unchanged, which is what makes the headless tests possible.
+
+**Structure of index.html:**
+
+- `<head>` style holds a six-line design comment and the colour tokens (light and dark via `light-dark()`).
+- Each body section (header, plot stage, side panel, playtest footer, end card) carries its own small `<style>`.
+- The script starts with `/*CORE-START*/ … /*CORE-END*/`: `const CORE` is an IIFE with no DOM access. It holds seeded data generation, the problem table `DS`, upgrades `UP`, perks `PERK`, constants `K`, the state factory `fresh()` and the rules (`fire`, `tick`, `buy`, `probe`, `checkSolve`, `winter`, `offline`). Tests extract it by splitting the file on those markers and evaluating it.
+- Below it, the UI block: canvas drawing, pointer input, panel rendering, the `requestAnimationFrame` loop and saving.
+
+**Save and host details:**
+
+- Saved to `localStorage` under `gradient-proto-v5` (state field `v: 5`) every 5 s and when the tab is hidden. Bump both when the state shape changes; old saves are then ignored.
+- Calls to `window.claude?.hot` are hooks for the claude.ai artifact host and can be removed outside it.
+- Offline progress applies on load and after any gap over 3 s, capped at 8 hours: photocells earn at current accuracy, nothing learns, and nothing is earned during the scene.
+
+**Tuned values (current build):**
+
+| Problem | Pays | Streak to solve | Price | Labels |
+| --- | --- | --- | --- | --- |
+| AND | ×1 | 10 | start | Shown |
+| OR | ×1.3 | 20 | 100 | Hidden |
+| NAND | ×1.7 | 30 | 500 | Hidden |
+| Cloud | ×2.2 | 50 | 2,000 | Hidden |
+| Narrow gap | ×2.8 | 80 | 7,000 | Hidden |
+| Drift | ×3.5 | 25 | 20,000 | Hidden, fading after 15 s |
+| Noisy blobs | ×12 | none | 120,000 | Shown |
+| XOR (the Navy demonstration) | ×40 | none | free | Shown |
+
+| Upgrade | Base price | Price growth | Effect |
+| --- | --- | --- | --- |
+| Photocell | 12 | ×1.2 each | One blind sample per second |
+| Amplifier | 60 | ×4 each | ×1.25 signal per sample, gains and losses |
+| Hebbian rule | 50,000 | once; needs Drift solved | Decaying Hebbian update, rate 0.012 |
+| Perceptron rule | 60,000 | once; needs Hebb | Update on mistakes, rate 0.06; starts Act 1 |
+| Patch panel | 30,000 | ×4 each | Photocells ×1.6 faster |
+
+Constants in `K`: mistake cost 1.5 (break-even 60%), margin bonus up to ×1.4, ×1.1 per solved problem, probe price 4× the dataset's value, Drift labels fade after 15 s, scene length 40 s, Insight = floor(√(net earnings this run ÷ 70,000)), each unspent Insight +10% signal. Perks: Hebb remembered 1, Spare photocells (start with 25) 2, Rosenblatt remembered 3, Hidden layer 15.
+
+**Controls:** drag the big yellow handle or the line to move it; drag the small ring to rotate around the handle; Flip sides; Reset line; Space or the Fire button fires one sample; clicking a grey point probes it. The footer has playtest speed (1×, 5×, 20×), Jump to (every problem, Hebb, the perceptron, noisy blobs, the demonstration, after it), Signal ×10, +5 Insight and Wipe save.
+
+## Tuning results and test tools
+
+All pacing was tuned with a bot that plays through the pure game core, and every build was checked in headless Chromium before publishing. The three scripts are attached to the chat alongside this doc; they are not in the downloaded artifacts.
+
+**Current pacing, from the learner bot (3 clicks a second, greedy buying):**
+
+| Milestone | Run 1 |
+| --- | --- |
+| AND solved | 0:12 |
+| Narrow gap solved | 4:19 |
+| Drift solved | 5:47 |
+| Hebbian rule | 8:24 |
+| Perceptron (Act 1) | 10:18 |
+| Noisy blobs | 14:13 |
+| Navy demonstration starts | 18:13 |
+| Winter unlocked | 18:53 |
+| Winter entered, after 3 min of farming | 21:53, about 7 Insight |
+
+The bot fits a perfect max-margin line to whatever labels it has seen, so it learns faster than a person. Expect real players to take noticeably longer on the hidden-label problems.
+
+**The tools:**
+
+| File | What it does | How to run |
+| --- | --- | --- |
+| sim4.js | Learner bot. Sees only revealed labels, fits a max-margin line made 30% imperfect, probes the unknown point nearest its line when it can afford to, buys greedily. Prints milestone times, probe counts, upgrade levels and Insight | `node sim4.js index.html "<JS overrides>" --one --snap` |
+| shot2.py | Screenshots injected game states (fresh, Narrow gap, mid-demonstration, after it) at 1280 and 390 px, in light and dark | `python3 shot2.py /abs/path/index.html` |
+| interact.py | Drives the real page: jumps to Cloud, fires, drags and rotates the line (including outside the plot), probes 40 points, steps through every jump; reports page errors | `python3 interact.py /abs/path/index.html` |
+
+Notes on the tools:
+
+- **Overrides** are evaluated with the core in scope, for example `"C.UP.find(u=>u.id==='hebb').base=8e4;C.K.LOSS=2"`. That is how every price sweep was run before values were written into the page.
+- **`--snap`** prints upgrade levels at each one-time purchase. The Jump to presets (`SNAP` in index.html) were copied from it, so re-run it after any economy change.
+- **Python tools need Playwright with Chromium.** The Google Font fails offline, which is harmless.
+
+**Lesson from tuning:** between one-time unlocks, income only crawls, because every repeatable upgrade's price grows faster than its effect. Wide price gaps between unlocks turned into 9-minute waits; closing them fixed it. The Act 2 design repeats this rule.
+
+## Known issues
+
+The biggest issue is structural: the prototype still treats the AI Winter as a prestige reset, which the 10-hour arc in the Act 2 design replaces. The rest are smaller.
+
+**Conflicts with the new arc:**
+
+- **The winter is a reset in the prototype.** In the new arc it is a phase change into Act 2: no reset, Insight becomes a research currency, and the perks (Hebb remembered and so on) move to the prestige after the ending.
+- **The Hidden layer end card closes the prototype.** In the new arc the hidden layer is the winter's payoff: XOR solved on screen at the start of Act 2.
+- **Acts 0 and 1 last about 20 minutes.** The arc budgets about 1 hour 45 for them.
+
+**Smaller issues:**
+
+- Pacing comes from a bot that learns better than a person. No human timings have been measured yet.
+- The stretch from Hebb to the perceptron (about 2 minutes) has no decisions in it, only buying photocells and amplifiers.
+- OR and NAND have hidden labels, but their briefs state the truth table, so hiding adds little there. This is deliberate for now: the gates are the tutorial.
+- Datasets use fixed seeds, so every run has the same point layouts. Worth varying once there are repeat runs.
+- Probing uses a 14 px hit radius, which is fiddly in dense clusters on a phone.
+- The hint text under the plot is long, and the panel is crowded at 390 px.
+- In-game history text needs checking before release: the Navy demonstration is invented, and the line about newspapers expecting the machine to walk, talk and see paraphrases 1958 coverage. The Act 2 design's Sources section lists which facts were checked.
+
+## Next steps
+
+Set up the repository and tests first, then bring the prototype in line with the new arc, then build the next chapter. Check structural decisions with Lucas before building them; the Act 2 design's open questions are his to answer.
+
+1. **Set up the repository.** Put index.html in. Consider moving the CORE block into its own ES module that both the page and Node import, rather than splitting the file on comment markers. Keep it build-free unless a build step clearly earns its place.
+2. **Port the test tools.** Turn sim4.js into a repeatable pacing report and the two Playwright scripts into checks that run on every change. Use pnpm (see Working preferences).
+3. **Rework the winter.** Make it a phase change instead of a prestige reset: no reset, Insight as Act 2's research currency, the perks parked for the post-ending prestige. Follow the Act 2 design's opening section.
+4. **Expand Acts 0 and 1 towards 1 hour 45.** This needs a short design pass first. Candidates from the Act 2 design: three-input gates and a majority function in Act 0, and the Widrow–Hoff (LMS) rule and early contracts in Act 1. Give the Hebb-to-perceptron stretch a decision.
+5. **Prototype Act 2's winter and Spring chapter** (problems 1 to 5): network canvas, real backprop, test set, learning-rate dial, elegance bonus. This is the Act 2 design's recommended next prototype.
+6. **Measure real players.** Ask Lucas for playtest timings and calibrate the bot's think times against them before tuning further.
+
+Keep the habits that worked: every change is tuned with the bot before values go into the page, every build is checked in a headless browser, and every work-in-progress build keeps the playtest tools.
+
+## Working preferences
+
+Lucas is a senior software engineer (about 15 years, distributed systems) with a strong interest in ML engineering, so technical depth is welcome and nothing needs simplifying.
+
+- **Guidance:** concrete and actionable, with the reasoning stated.
+- **Design questions:** he asks for alternatives; give the options side by side with a recommendation and why.
+- **Feedback loop:** he plays each build and replies with short, pointed bullets. Turn each round around quickly as a playable build, and say what changed and what to watch for.
+- **Tooling:** pnpm for Node projects, with supply-chain protections such as `minimumReleaseAge` of 24 hours.
+- **Look and feel:** the prototype's palette and type (warm enamel-grey housing, red and cobalt for the two classes, yellow Fire button, Archivo) are defined in index.html's design comment and tokens. Keep them unless he asks for a change.
