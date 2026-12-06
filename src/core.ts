@@ -12,7 +12,9 @@
      samples earn Insight, which buys the research that leads to backpropagation.
    - spring: 1986–1990, Act 2's first chapter. Backprop trains the network; you design it (units,
      layers, the learning rate, the data) and prove it on held-out test points. Proofs and their
-     citations earn Insight, which buys new problems, research, data and faster workstations. */
+     citations earn Insight, which buys new problems, research, data and faster workstations. The
+     research list adds real training techniques; graduate students sweep the learning rate and
+     tell you where not to set it. */
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -37,11 +39,13 @@ export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
 export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
 export type SpringProblemId = `p_${Exclude<SpringId, 'xor'>}`;
 export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel' | 'r_deep';
-/** lab: photocell, amplifier, patch panel; spring: workstation speed, training data */
-export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data';
+/** the spring's research list: training techniques, and the journals that multiply citations */
+export type TechId = 't_mom' | 't_stop' | 't_obd' | 't_batch' | 'c_nips' | 'c_jnl' | 'alumni';
+/** lab: photocell, amplifier, patch panel; spring: workstation speed, training data, graduate students, postdocs */
+export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'gs' | 'pd';
 /** Act 1's press upgrades, in the order they go on sale */
 export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
-export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
+export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | TechId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
@@ -75,13 +79,12 @@ export interface WinterProblem {
 
 /** how each spring problem plays */
 export interface SpringProblem {
-  /** Insight paid for the first proof, before the elegance multiplier */
-  val: number;
-  /** Insight per second from citations once proved, before the elegance multiplier */
+  /** Insight per second from citations once proved, before multipliers */
   cite: number;
   /** test accuracy to hold across K.ROUNDS evaluations */
   target: number;
-  /** hidden units (both layers) in an elegant solution: proving with this many or fewer pays ×2 */
+  /** hidden units (both layers) in an elegant solution: proving with this many or fewer gives the
+      most citations */
   par: number;
   /** training points before more data is collected; the pool holds 4 times as many */
   n: number;
@@ -159,10 +162,19 @@ export interface Net {
   /** the spring: how many sets of starting weights have been drawn, and the last epoch's loss */
   draw?: number;
   loss?: number;
+  /** momentum's last step for each weight, in the order h, h2, o */
+  vel?: number[];
+  /** the spring: this problem's learning rate, and test evaluations passed in a row */
+  lr?: number;
+  rounds?: number;
+  /** the graduate students' sweep of this design: seconds spent, and the loss at each rate in
+      SWEEP_LRS tried so far */
+  sweep?: number;
+  swept?: number[];
 }
 
 export interface State {
-  v: 8;
+  v: 9;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -192,11 +204,9 @@ export interface State {
   reviews: number;
   /** the networks of the winter and spring, one per problem */
   nets: Partial<Record<WinterId | SpringId, Net>>;
-  /** the spring: backprop's learning rate, whether training runs, test evaluations passed in a row
-      and game time since the last one, and the fewest hidden units each problem was proved with */
-  lr: number;
+  /** the spring: whether training runs, game time since the last test evaluation, and the fewest
+      hidden units each problem was proved with */
   train: boolean;
-  rounds: number;
   evalT: number;
   proved: Partial<Record<SpringId, number>>;
   ds: DatasetId;
@@ -270,11 +280,11 @@ export const isSpringId = (d: DatasetId): d is SpringId => (SPRING_LADDER as rea
    3 thrashes, 0.3 crawls), and Checkerboard needs a second layer to hold 96% with few units (a
    learning rate near 3). */
 export const SPRING: Record<SpringId, SpringProblem> = {
-  xor: { val: 25, cite: 0.25, target: 0.95, par: 2, n: 60, brief: 'XOR, learned by backprop. Prove it on the hollow points, which it never trains on.' },
-  rings: { val: 60, cite: 0.6, target: 0.97, par: 3, n: 60, brief: 'A red disc inside a blue ring. Two lines cannot close a loop: add units until the boundary bends all the way round.' },
-  moons: { val: 150, cite: 1.5, target: 0.93, par: 3, n: 24, brief: 'Two interleaved moons, and only 24 training points. The network learns them perfectly and still misses on the test points: it has learned the sample, not the shape. More data is the cure.' },
-  spiral: { val: 400, cite: 4, target: 0.9, par: 12, n: 120, brief: 'Two arms wound round each other. One layer of lines struggles; a second layer combines them. Watch the loss: too high a learning rate thrashes, too low crawls.' },
-  checker: { val: 1000, cite: 10, target: 0.96, par: 8, n: 120, brief: 'A three-by-three checkerboard. Plenty of units will do it; a lean network that does it pays twice as much.' },
+  xor: { cite: 0.25, target: 0.95, par: 2, n: 60, brief: 'XOR, learned by backprop. Prove it on the hollow points, which it never trains on.' },
+  rings: { cite: 0.6, target: 0.97, par: 3, n: 60, brief: 'A red disc inside a blue ring. Two lines cannot close a loop: add units until the boundary bends all the way round.' },
+  moons: { cite: 1.5, target: 0.93, par: 3, n: 24, brief: 'Two interleaved moons, and only 24 training points. The network learns them perfectly and still misses on the test points: it has learned the sample, not the shape. More data is the cure.' },
+  spiral: { cite: 4, target: 0.9, par: 12, n: 120, brief: 'Two arms wound round each other. One layer of lines struggles; a second layer combines them. Watch the loss: too high a learning rate thrashes, too low crawls.' },
+  checker: { cite: 10, target: 0.96, par: 8, n: 120, brief: 'A three-by-three checkerboard. Plenty of units will do it; a lean network that does it multiplies citations the most.' },
 };
 const DATASET_IDS = Object.keys(DS) as DatasetId[];
 
@@ -455,6 +465,8 @@ export const PRESS: [PressId, string, number, number][] = [
 export const pressBought = (s: State): PressId[] => PRESS.map(p => p[0]).filter(id => s.has[id]);
 const cold = { phase: 'winter', cur: 'insight' } as const;
 const warm = { phase: 'spring', cur: 'insight' } as const;
+/** for upgrade descriptions, which are built before K */
+const K_BATCH = 16, K_ALUMNI = 100;
 const sprob = (k: Exclude<SpringId, 'xor'>, base: number, prev: SpringId, desc: string): OnceUpgrade => ({
   id: `p_${k}`, ds: k, name: 'Problem: ' + DS[k].name, desc, base, once: true, ...warm, req: s => s.proved[prev] !== undefined,
 });
@@ -486,15 +498,40 @@ export const UP: Upgrade[] = [
   { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train a network’s hidden units.', base: 520, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
   { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and the hidden layer trains itself. Ends the winter.', base: 1200, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
-  // the spring: Act 2's first chapter, paid in Insight from proofs and citations
-  { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second.', base: 50, rate: 2.5, ...warm, req: s => s.proved.xor !== undefined },
-  sprob('rings', 80, 'xor', 'A closed boundary: more units bend it into a loop.'),
-  sprob('moons', 600, 'rings', 'Too few training points: the test set shows what was memorised.'),
-  { id: 'data', name: 'Collect more data', desc: 'Twice as many training points on every problem.', base: 250, rate: 4, max: 2, ...warm, req: s => !!s.has.p_moons },
-  { id: 'r_deep', name: 'Two hidden layers', desc: 'A second layer of units that combines the first layer’s lines into shapes.', base: 1600, once: true, ...warm, req: s => s.proved.moons !== undefined },
-  sprob('spiral', 2000, 'moons', 'Two interleaved arms: depth, and the learning rate.'),
-  sprob('checker', 5500, 'spiral', 'Nine squares: capacity against elegance.'),
+  /* the spring: Act 2's first chapter, paid in Insight from citations. Students and postdocs write
+     papers (citations they add); everything else multiplies citations. Producers are cheap and
+     their price grows gently, so there is nearly always one to buy; multipliers are dear. */
+  { id: 'gs', name: 'Graduate student', desc: 'Writes papers, and sweeps the learning rate on your designs: each of the first three makes the sweep longer and the advice more reliable.', base: 10, rate: 1.15, ...warm, req: s => s.proved.xor !== undefined },
+  { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second, up to the sixth.', base: 100, rate: 10, ...warm, req: s => s.proved.xor !== undefined },
+  sprob('rings', 1.6e3, 'xor', 'A closed boundary: more units bend it into a loop.'),
+  sprob('moons', 7.1e9, 'rings', 'Too few training points: the test set shows what was memorised.'),
+  { id: 'pd', name: 'Postdoc', desc: 'Writes papers, many more than a student.', base: 1e8, rate: 1.15, ...warm, req: s => !!s.has.p_moons },
+  { id: 'data', name: 'Collect more data', desc: 'Twice as many training points on every problem.', base: 8.7e9, rate: 6.3e6, max: 2, ...warm, req: s => !!s.has.p_moons },
+  { id: 'r_deep', name: 'Two hidden layers', desc: 'A second layer of units that combines the first layer’s lines into shapes.', base: 6.4e14, once: true, ...warm, req: s => s.proved.moons !== undefined },
+  sprob('spiral', 1.9e16, 'moons', 'Two interleaved arms: depth, and the learning rate.'),
+  sprob('checker', 3.7e20, 'spiral', 'Nine squares: capacity against elegance.'),
+  /* the research list: techniques that change how backprop trains, and the journals that spread the
+     lab's results. Each was measured on these problems (see the unit tests); weight decay, symmetric
+     data and Nguyen–Widrow starting weights were tried and left out, as they did not help here. */
+  { id: 't_mom', name: 'Momentum (1986)', desc: 'Each step carries most of the last one with it: faster down long slopes. The dial’s sweet spot moves lower.', base: 1e4, once: true, ...warm, req: s => s.proved.xor !== undefined },
+  { id: 'c_nips', name: 'The first NIPS conference (1987)', desc: 'A meeting place for the field: every result reaches more readers.', base: 9.5e6, once: true, ...warm, req: s => s.proved.rings !== undefined },
+  { id: 't_stop', name: 'Early stopping', desc: 'A network that holds its target on the test points stops training, so it can’t overtrain.', base: 2.7e8, once: true, ...warm, req: s => s.proved.rings !== undefined },
+  { id: 't_obd', name: 'Optimal Brain Damage (1989)', desc: 'LeCun, Denker and Solla: removing a unit takes the one that matters least, not the newest.', base: 1.8e12, once: true, ...warm, req: s => !!s.has.p_moons },
+  { id: 't_batch', name: 'Online updates', desc: `A step after every ${K_BATCH} training points instead of one per pass: many more steps on big datasets. Turn the dial down.`, base: 7e17, once: true, ...warm, req: s => !!s.has.p_spiral },
+  { id: 'alumni', name: 'Alumni network', desc: `Former students cite the lab’s work and send it their own students: graduate students ×${K_ALUMNI} as productive.`, base: 6.3e13, once: true, ...warm, req: s => s.lv.gs >= 200 },
+  { id: 'c_jnl', name: 'Neural Computation, the journal (1989)', desc: 'A journal of the field’s own: every result reaches more readers.', base: 8.6e18, once: true, ...warm, req: s => s.proved.spiral !== undefined },
 ];
+/* Every spring purchase raises the citation rate. Producers add citations a second (before
+   multipliers); everything else multiplies them: ×2 a level for workstations and data, at least ×5
+   for each one-time upgrade. A proved problem multiplies them too, by PROOF_X × its elegance. */
+export const PRODUCERS: Partial<Record<LevelId, number>> = { gs: 1, pd: 30 };
+export const CITES: Partial<Record<UpgradeId, number>> = {
+  ws: 2, data: 2, t_mom: 5, t_stop: 5, t_obd: 5, r_deep: 5, t_batch: 5, c_nips: 10, c_jnl: 10,
+};
+for (const u of UP) {
+  if (PRODUCERS[u.id as LevelId]) u.desc += ` +${PRODUCERS[u.id as LevelId]} Insight a second each, before multipliers.`;
+  if (CITES[u.id]) u.desc += ` Citations ×${CITES[u.id]}${u.once ? '' : ' each'}.`;
+}
 
 export const K = {
   /** Drift labels fade after this many seconds */
@@ -539,6 +576,22 @@ export const K = {
   MAXU: 16,
   EVAL: 2,
   ROUNDS: 5,
+  /** research: momentum's share of each step carried into the next, the batch size of online
+      updates, and the citation multiplier per journal */
+  MOM: 0.8,
+  /** graduate students: seconds for a whole sweep, passes per rate for each student, and how many
+      training points the sweep uses */
+  SWEEP: 21,
+  SWEEP_E: 60,
+  SWEEP_N: 60,
+  BATCH: K_BATCH,
+  /** a proved problem multiplies citations by PROOF_X × elegance; a proof pays PROOF_SEC seconds of
+      the citations it adds; workstations speed up training only up to WS_MAX levels */
+  PROOF_X: 2.5,
+  /** the alumni network multiplies what each graduate student writes */
+  ALUMNI: K_ALUMNI,
+  PROOF_SEC: 30,
+  WS_MAX: 6,
   /** break-even accuracy, from LOSS */
   EVEN: 0,
 };
@@ -574,9 +627,9 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 8, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0 }, has: {}, solved: {},
+  v: 9, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, gs: 0, pd: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
-  nets: {}, lr: K.LR, train: true, rounds: 0, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
+  nets: {}, train: true, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, last: 0, log: [],
 });
 
@@ -664,13 +717,29 @@ export function netAt(n: Net, x: number, y: number): Label {
   const says = n.h.map(w => w[0] * x + w[1] * y + w[2] >= 0);
   return (n.comb === 'and' ? says.every(Boolean) : says.some(Boolean)) ? 1 : -1;
 }
-/** One epoch of full-batch gradient descent on cross-entropy, at learning rate lr; returns the mean
-    loss before the step. Weights are bounded so a runaway rate saturates instead of overflowing. */
-export function trainEpoch(n: Net, D: readonly Point[], lr = K.LR): number {
-  const H = n.h.length, h2 = n.h2, H2 = h2?.length ?? 0, L = h2 ? H2 : H;
+/** the training techniques that research adds: momentum (the share of each step carried into the
+    next) and the batch size (0 for one step per pass over the data, else a step every `batch` points) */
+export interface Tech { mom: number; batch: number }
+export const PLAIN: Tech = { mom: 0, batch: 0 };
+/** One pass over the data D by gradient descent on cross-entropy, at learning rate lr; returns the
+    mean loss before each step. Weights are bounded so a runaway rate saturates instead of overflowing. */
+export function trainEpoch(n: Net, D: readonly Point[], lr = K.LR, tech: Tech = PLAIN): number {
+  const N = D.length, B = tech.batch > 0 && tech.batch < N ? tech.batch : N;
+  // batches start somewhere new each pass, so the same points are not always batched together
+  const off = B < N ? (n.epochs * 37) % N : 0;
+  let loss = 0;
+  for (let i = 0; i < N; i += B) loss += step(n, D, off + i, Math.min(B, N - i), lr, tech);
+  n.epochs++;
+  n.loss = loss / N;
+  return n.loss;
+}
+/** one gradient step on the m points of D from index i0 (wrapping); returns their summed loss */
+function step(n: Net, D: readonly Point[], i0: number, m: number, lr: number, tech: Tech): number {
+  const H = n.h.length, h2 = n.h2, H2 = h2?.length ?? 0, L = h2 ? H2 : H, N = D.length;
   const gh = n.h.map(() => [0, 0, 0]), g2 = h2?.map(w => w.map(() => 0)) ?? [], go = n.o.map(() => 0);
   let loss = 0;
-  for (const p of D) {
+  for (let q = 0; q < m; q++) {
+    const p = D[(i0 + q) % N]!;
     const { a, b, y } = forward(n, p.x, p.y), t = p.t > 0 ? 1 : 0, dz = y - t, last = b ?? a;
     loss -= Math.log(Math.max(1e-12, t ? y : 1 - y));
     for (let i = 0; i < L; i++) go[i]! += dz * last[i]!;
@@ -695,13 +764,21 @@ export function trainEpoch(n: Net, D: readonly Point[], lr = K.LR): number {
       g[2]! += d;
     }
   }
-  const k = lr / D.length, c = (v: number) => Math.max(-K.WMAX, Math.min(K.WMAX, v));
-  for (let i = 0; i < H; i++) for (let j = 0; j < 3; j++) n.h[i]![j] = c(n.h[i]![j]! - k * gh[i]![j]!);
-  if (h2) h2.forEach((w, j) => w.forEach((v, i) => { w[i] = c(v - k * g2[j]![i]!); }));
-  for (let i = 0; i <= L; i++) n.o[i] = c(n.o[i]! - k * go[i]!);
-  n.epochs++;
-  n.loss = loss / D.length;
-  return n.loss;
+  /* the step for each weight: the gradient, plus momentum's share of the last step; velocities are
+     kept in the order h, h2, o */
+  const k = lr / m, mu = tech.mom, size = 3 * H + H2 * (H + 1) + L + 1;
+  const vel = mu ? (n.vel?.length === size ? n.vel : (n.vel = new Array<number>(size).fill(0))) : null;
+  let v = 0;
+  const upd = (w: number, g: number): number => {
+    let d = k * g;
+    if (vel) d = vel[v] = mu * vel[v]! + d;
+    v++;
+    return Math.max(-K.WMAX, Math.min(K.WMAX, w - d));
+  };
+  for (let i = 0; i < H; i++) for (let j = 0; j < 3; j++) n.h[i]![j] = upd(n.h[i]![j]!, gh[i]![j]!);
+  if (h2) h2.forEach((w, j) => w.forEach((x, i) => { w[i] = upd(x, g2[j]![i]!); }));
+  for (let i = 0; i <= L; i++) n.o[i] = upd(n.o[i]!, go[i]!);
+  return loss;
 }
 /** the current problem's network, created on first use */
 export function net(s: State): Net | null {
@@ -709,33 +786,46 @@ export function net(s: State): Net | null {
   if (s.phase === 'spring') return isSpringId(s.ds) ? (s.nets[s.ds] ??= springNet(s.ds)) : null;
   return null;
 }
+/** a network's learning rate */
+export const lrOf = (n: Net): number => n.lr ?? K.LR;
+/** the techniques research has added to backprop */
+export const tech = (s: State): Tech => ({ mom: s.has.t_mom ? K.MOM : 0, batch: s.has.t_batch ? K.BATCH : 0 });
 
 /* Designing the network, in the spring. Adding a unit keeps every trained weight and gives the new
    unit a random line and no say in the output yet, so the boundary changes only as it learns.
-   Any change starts the proof over. */
+   Removing one takes the newest, or with Optimal Brain Damage the one that matters least.
+   Any change starts the proof over, and the graduate students' sweep. */
 const unitRng = (s: State, n: Net) => {
   const r = rng(BP_SEEDS[s.ds as SpringId] + 7 * n.epochs + 131 * units(n) + 1);
   return () => r() * 2 - 1;
 };
+/** Optimal Brain Damage's choice: the unit in a layer whose outgoing weights are smallest */
+export function weakest(n: Net, layer: 1 | 2): number {
+  const out = layer === 2 || !n.h2 ? (i: number) => Math.abs(n.o[i]!) : (i: number) => n.h2!.reduce((a, w) => a + Math.abs(w[i]!), 0);
+  const k = layer === 1 ? n.h.length : n.h2?.length ?? 0;
+  let bi = k - 1;
+  for (let i = 0; i < k; i++) if (out(i) < out(bi)) bi = i;
+  return bi;
+}
 /** sets the number of units in hidden layer 1 or 2 (0 removes the second layer, which needs research) */
 export function setUnits(s: State, layer: 1 | 2, count: number): boolean {
   const n = net(s);
   if (!n || s.phase !== 'spring') return false;
-  const g = unitRng(s, n), H = n.h.length, H2 = n.h2?.length ?? 0;
+  const g = unitRng(s, n), H = n.h.length, H2 = n.h2?.length ?? 0, at = (l: 1 | 2) => (s.has.t_obd ? weakest(n, l) : (l === 1 ? n.h.length : n.h2!.length) - 1);
   if (layer === 1) {
     const c = Math.max(1, Math.min(K.MAXU, Math.round(count)));
     if (c === H) return false;
     while (n.h.length < c) {
       n.h.push([g(), g(), g() * 0.5]);
-      const at = n.h.length - 1;
-      if (n.h2) n.h2.forEach(w => w.splice(at, 0, 0));
-      else n.o.splice(at, 0, 0);
+      const i = n.h.length - 1;
+      if (n.h2) n.h2.forEach(w => w.splice(i, 0, 0));
+      else n.o.splice(i, 0, 0);
     }
     while (n.h.length > c) {
-      n.h.pop();
-      const at = n.h.length;
-      if (n.h2) n.h2.forEach(w => w.splice(at, 1));
-      else n.o.splice(at, 1);
+      const i = at(1);
+      n.h.splice(i, 1);
+      if (n.h2) n.h2.forEach(w => w.splice(i, 1));
+      else n.o.splice(i, 1);
     }
   } else {
     if (!s.has.r_deep) return false;
@@ -754,24 +844,32 @@ export function setUnits(s: State, layer: 1 | 2, count: number): boolean {
         n.o.splice(n.h2.length - 1, 0, n.h2.length === 1 ? g() : 0);
       }
       while (n.h2.length > c) {
-        n.h2.pop();
-        n.o.splice(n.h2.length, 1);
+        const i = at(2);
+        n.h2.splice(i, 1);
+        n.o.splice(i, 1);
       }
     }
   }
-  s.rounds = 0;
+  delete n.vel;
+  delete n.sweep;
+  delete n.swept;
+  n.rounds = 0;
   return true;
 }
 /** fresh random starting weights for the same design: a way out of a bad start */
 export function newWeights(s: State): boolean {
   const n = net(s);
   if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return false;
-  s.nets[s.ds] = springNet(s.ds, (n.draw ?? 0) + 1, n.h.length, n.h2?.length ?? 0);
-  s.rounds = 0;
+  const m = springNet(s.ds, (n.draw ?? 0) + 1, n.h.length, n.h2?.length ?? 0);
+  // the same design keeps its learning rate and the students' sweep of it
+  Object.assign(m, { lr: n.lr, sweep: n.sweep, swept: n.swept });
+  s.nets[s.ds] = m;
   return true;
 }
+/** sets the current problem's learning rate */
 export function setLr(s: State, lr: number): void {
-  s.lr = Math.max(K.LR_MIN, Math.min(K.LR_MAX, lr));
+  const n = s.phase === 'spring' ? net(s) : null;
+  if (n) n.lr = Math.max(K.LR_MIN, Math.min(K.LR_MAX, lr));
 }
 export function setTrain(s: State, on: boolean): void {
   s.train = on;
@@ -779,9 +877,8 @@ export function setTrain(s: State, on: boolean): void {
 /** a spring problem's training points: more data collected, more of the pool. XOR uses all its points. */
 export const trainSet = (s: State, d: SpringId): Point[] =>
   d === 'xor' ? DATA.xor : DATA[d].slice(0, SPRING[d].n * 2 ** Math.min(2, s.lv.data));
-/** the current network's accuracy on the held-out test points (0 outside the spring) */
-export function testAccuracy(s: State): number {
-  const n = net(s);
+/** a network's accuracy on the held-out test points of the current problem (0 outside the spring) */
+export function testAccuracy(s: State, n: Net | null = net(s)): number {
   if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return 0;
   const T = TEST[s.ds];
   let c = 0;
@@ -790,25 +887,71 @@ export function testAccuracy(s: State): number {
 }
 /** elegance: ×2 at or under par, falling towards ×1 as the network grows */
 export const elegance = (d: SpringId, u: number): number => 1 + Math.min(1, SPRING[d].par / Math.max(1, u));
-/** Insight per second from citations: every proved problem, at the elegance of its leanest proof */
-export const citations = (s: State): number =>
-  SPRING_LADDER.reduce((a, k) => a + (s.proved[k] !== undefined ? SPRING[k].cite * elegance(k, s.proved[k]) : 0), 0);
-/** Proves the current problem with the current network: the first proof pays val × elegance, a
-    leaner one later pays the difference. Returns the event, or null if it earns nothing. */
+/** the citation multiplier from purchases (CITES) and proved problems */
+export const citeMult = (s: State): number =>
+  Object.entries(CITES).reduce((m, [id, f]) => m * (id in s.lv ? f ** s.lv[id as LevelId] : s.has[id as OnceId] ? f : 1), 1) *
+  SPRING_LADDER.reduce((m, k) => m * (s.proved[k] !== undefined ? K.PROOF_X * elegance(k, s.proved[k]) : 1), 1);
+/** citations a second before multipliers: proved problems, and the papers students and postdocs write */
+export const citeBase = (s: State): number =>
+  SPRING_LADDER.reduce((a, k) => a + (s.proved[k] !== undefined ? SPRING[k].cite : 0), 0) +
+  Object.entries(PRODUCERS).reduce((a, [id, c]) => a + c * s.lv[id as LevelId], 0) + (s.has.alumni ? (K.ALUMNI - 1) * PRODUCERS.gs! * s.lv.gs : 0);
+/** Insight per second from citations */
+export const citations = (s: State): number => (s.phase === 'spring' ? citeBase(s) * citeMult(s) : 0);
+/** Proves the current problem with a network of u units, which multiplies citations by PROOF_X ×
+    its elegance (a leaner proof later raises it), and pays PROOF_SEC seconds of the citations it
+    adds. Returns the event, or null if it earns nothing. */
 function prove(s: State, d: SpringId, u: number): 'proved' | 'leaner' | null {
-  const was = s.proved[d], P = SPRING[d];
+  const was = s.proved[d];
   if (was !== undefined && u >= was) return null;
-  s.insight += P.val * (elegance(d, u) - (was === undefined ? 0 : elegance(d, was)));
+  const before = citations(s);
   s.proved[d] = u;
+  s.insight += K.PROOF_SEC * (citations(s) - before);
   return was === undefined ? 'proved' : 'leaner';
 }
-/** whether a proof of the current network would earn anything */
-export const provable = (s: State): boolean => {
-  const n = net(s);
+/** whether a proof of the network would earn anything */
+export const provable = (s: State, n: Net | null = net(s)): boolean => {
   if (!n || s.phase !== 'spring' || !isSpringId(s.ds)) return false;
   const was = s.proved[s.ds];
   return was === undefined || units(n) < was;
 };
+/* Graduate students sweep the learning rate, as a student did by hand in 1988: they train your
+   design from its starting weights for a short while at each rate in SWEEP_LRS, on part of the
+   training set, and compare the losses. Each rate takes SWEEP / SWEEP_LRS.length seconds of game
+   time, and a changed design starts the sweep over. The hint rules out every rate more than one
+   step from the best one. A short sweep can mislead (a fast rate often looks best early and
+   thrashes later), so the hint is evidence, not an answer; each student lengthens the sweep by
+   SWEEP_E passes, which makes it more reliable. */
+export const SWEEP_LRS = [0.03, 0.1, 0.3, 1, 3, 10, 30];
+/** how long the students' sweeps run: each of the first three students lengthens them */
+export const seniority = (s: State): number => Math.min(3, s.lv.gs);
+/** the students' loss for the current design at one learning rate */
+export function trialLoss(s: State, n: Net, lr: number): number {
+  if (!isSpringId(s.ds)) return Infinity;
+  const m = springNet(s.ds, n.draw ?? 0, n.h.length, n.h2?.length ?? 0);
+  const D = trainSet(s, s.ds).slice(0, K.SWEEP_N), T = tech(s);
+  for (let e = 0; e < K.SWEEP_E * 4 ** (seniority(s) - 1); e++) trainEpoch(m, D, lr, T);
+  const loss = trainEpoch(m, D, 0, T);
+  return Number.isFinite(loss) ? loss : Infinity;
+}
+/** advances the students' sweep of network n by dt seconds, trying each rate as its turn comes */
+function sweepStep(s: State, n: Net, dt: number): void {
+  if (!s.lv.gs || !s.thawed) return;
+  const L = SWEEP_LRS.length, done = (n.swept ??= []);
+  if (done.length >= L) return;
+  n.sweep = (n.sweep ?? 0) + dt;
+  while (done.length < L && n.sweep >= ((done.length + 1) * K.SWEEP) / L) done.push(trialLoss(s, n, SWEEP_LRS[done.length]!));
+}
+/** the students' advice once the sweep is done: the range of rates they have not ruled out */
+export function lrHint(n: Net): { lo: number; hi: number; best: number } | null {
+  const sw = n.swept, L = SWEEP_LRS.length;
+  if (!sw || sw.length < L) return null;
+  let b = 0;
+  sw.forEach((v, i) => { if (v < sw[b]!) b = i; });
+  return { lo: SWEEP_LRS[Math.max(0, b - 1)]!, hi: SWEEP_LRS[Math.min(L - 1, b + 1)]!, best: SWEEP_LRS[b]! };
+}
+/** early stopping: a network holding its target on the test points stops training, so it can't overtrain */
+export const holding = (s: State, n: Net): boolean =>
+  !!s.has.t_stop && isSpringId(s.ds) && testAccuracy(s, n) >= SPRING[s.ds].target - 1e-9;
 
 /** what the player's model says about point p: the line in the lab, the network after */
 export function predict(s: State, p: Point): Label {
@@ -962,7 +1105,8 @@ export function choose(s: State, ds: DatasetId): void {
   if (s.scene || ds === s.ds || !avail(s).includes(ds)) return;
   s.ds = ds;
   s.streak = 0;
-  s.rounds = 0;
+  const n = isSpringId(ds) ? s.nets[ds] : undefined;
+  if (n) n.rounds = 0;
 }
 export function buy(s: State, id: UpgradeId): boolean {
   const u = UP.find(x => x.id === id);
@@ -977,7 +1121,14 @@ export function buy(s: State, id: UpgradeId): boolean {
     const press = PRESS.find(pr => pr[0] === u.id);
     if (press) s.hype += press[2];
     if (u.id === 'r_rumel') thaw(s);
-  } else s.lv[u.id]++;
+  } else {
+    s.lv[u.id]++;
+    // a new student makes every sweep longer, so each starts over
+    if (u.id === 'gs' && s.lv.gs <= 3) for (const n of Object.values(s.nets)) {
+      delete n.sweep;
+      delete n.swept;
+    }
+  }
   return true;
 }
 /** the Navy demonstration: as long and as public as the promise was loud */
@@ -1015,7 +1166,7 @@ export function enterWinter(s: State): boolean {
 function thaw(s: State): void {
   s.phase = 'spring';
   s.streak = 0;
-  s.rounds = s.evalT = 0;
+  s.evalT = 0;
   s.nets = {};
   s.ds = 'xor'; // the payoff: XOR learned on the screen where it failed
 }
@@ -1080,18 +1231,20 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
       ev.push('wall');
     }
   }
-  /* the spring: backprop trains the current problem's network while Train is on; citations pay
-     Insight; every EVAL seconds the test set is checked, and ROUNDS passes in a row prove it */
-  const nt = s.phase === 'spring' ? net(s) : null;
+  /* the spring: backprop trains the current problem's network while Train is on (early stopping
+     rests it while it holds its target); the graduate students sweep the learning rate; citations
+     pay Insight; every EVAL seconds the test set is checked, and ROUNDS passes in a row prove it */
   if (s.phase === 'spring') s.insight += citations(s) * dt;
+  const nt = s.phase === 'spring' ? net(s) : null;
   if (nt && isSpringId(s.ds)) {
-    if (s.train) {
+    if (s.train && !holding(s, nt)) {
       nt.carry += epochRate(s) * dt;
       const e = Math.floor(nt.carry);
       nt.carry -= e;
-      const D = trainSet(s, s.ds);
-      for (let i = 0; i < Math.min(e, 2000); i++) trainEpoch(nt, D, s.lr);
+      const D = trainSet(s, s.ds), T = tech(s);
+      for (let i = 0; i < Math.min(e, 2000); i++) trainEpoch(nt, D, lrOf(nt), T);
     }
+    sweepStep(s, nt, dt);
     if (!s.thawed && s.ds === 'xor' && accuracy(s) >= K.LEARNED) {
       s.thawed = true;
       ev.push('thaw');
@@ -1099,13 +1252,13 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
     s.evalT += dt;
     while (s.evalT >= K.EVAL) {
       s.evalT -= K.EVAL;
-      if (!s.thawed || !provable(s)) {
-        s.rounds = 0;
+      if (!s.thawed || !provable(s, nt)) {
+        nt.rounds = 0;
         continue;
       }
-      s.rounds = testAccuracy(s) >= SPRING[s.ds].target - 1e-9 ? s.rounds + 1 : 0;
-      if (s.rounds >= K.ROUNDS) {
-        s.rounds = 0;
+      nt.rounds = testAccuracy(s, nt) >= SPRING[s.ds].target - 1e-9 ? (nt.rounds ?? 0) + 1 : 0;
+      if (nt.rounds >= K.ROUNDS) {
+        nt.rounds = 0;
         const r = prove(s, s.ds, units(nt));
         if (r) ev.push(r);
       }
@@ -1114,7 +1267,7 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
   return ev;
 }
 /** backprop's passes over the data per second of game time */
-export const epochRate = (s: State): number => K.EPOCHS * K.WS ** s.lv.ws;
+export const epochRate = (s: State): number => K.EPOCHS * K.WS ** Math.min(K.WS_MAX, s.lv.ws);
 /** offline progress: photocells earn at current accuracy in the lab, citations pay Insight in the
     spring; nothing learns, nothing during the scene or in the winter. Returns what was earned. */
 export function offline(s: State, sec: number): number {

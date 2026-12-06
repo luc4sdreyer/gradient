@@ -92,7 +92,7 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
 
 test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
   await jump(page, 'cloud');
-  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0 } });
+  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, gs: 0, pd: 0 } });
   const px = await plot(page);
   const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
   const before = await state(page);
@@ -302,7 +302,7 @@ test('in the spring you design the network: units, layers, weights, training and
   await expect(page.locator('#netsvg circle')).toHaveCount(2 + 3 + 1);
   await page.click('[data-l="1"][data-step="-1"]');
   await page.click('[data-l="1"][data-step="1"]');
-  await expect(page.locator('#goal')).toContainText('par 3: elegance ×2.00');
+  await expect(page.locator('#goal')).toContainText('(par 3), the proof multiplies citations ×5.00');
   // the Train switch is the old Fire button, and Space works it too
   await page.click('#fire');
   expect((await state(page)).train).toBe(false);
@@ -317,7 +317,7 @@ test('in the spring you design the network: units, layers, weights, training and
   // the dial sets backprop's learning rate on a log scale
   await expect(page.locator('#dial')).toBeVisible();
   await page.locator('#eta').fill('0.5');
-  expect((await state(page)).lr).toBeCloseTo(10 ** 0.5, 1); // the slider snaps to its 0.02 step
+  expect((await state(page)).nets.rings!.lr).toBeCloseTo(10 ** 0.5, 1); // the slider snaps to its 0.02 step
   await expect(page.locator('#errlab')).toContainText('Training loss');
   // the second layer arrives with its research
   await setState(page, { has: { ...s.has, r_deep: true } });
@@ -325,6 +325,31 @@ test('in the spring you design the network: units, layers, weights, training and
   await page.click('[data-l="2"][data-step="1"]');
   await expect(page.locator('#dsname')).toHaveText('Rings · 3 + 2 hidden units');
   await expect(page.locator('#netsvg circle')).toHaveCount(2 + 3 + 2 + 1);
+});
+
+test('graduate students sweep the learning rate and mark the rates they rule out on the dial', async ({ page }) => {
+  await jump(page, 'checker');
+  await page.click('[data-sp="20"]');
+  await expect(page.locator('#lrhint')).toBeVisible();
+  await expect(page.locator('#lrhtxt')).toContainText('sweeping the learning rate');
+  await expect(page.locator('#lrhtxt')).toContainText('not below', { timeout: 10_000 });
+  const h = await page.evaluate(() => window.gradient.core.lrHint(window.gradient.core.net(window.gradient.state)!));
+  expect(h).not.toBeNull();
+  const w = await page.locator('#lrband').evaluate(e => parseFloat((e as HTMLElement).style.width));
+  expect(w).toBeGreaterThan(5);
+  expect(w).toBeLessThan(60);
+  // a new design starts the sweep over
+  await page.click('[data-l="1"][data-step="1"]');
+  await expect(page.locator('#lrhtxt')).toContainText('sweeping');
+  // no students, no advice
+  await jump(page, 'spring');
+  await expect(page.locator('#lrhint')).toBeHidden();
+  // a research purchase speaks in the log
+  await jump(page, 'moons');
+  await setState(page, { insight: 1e14 });
+  await page.click('[data-u="t_obd"]');
+  await expect(page.locator('#log')).toContainText('LeCun, Denker and Solla');
+  expect((await state(page)).has.t_obd).toBe(true);
 });
 
 test('the last problem proved closes the prototype with the spring card', async ({ page }) => {

@@ -13,19 +13,19 @@ const allBought = { hebb: true, ptron: true, noisy: true, xor: true, p_or: true,
 const STATES: Record<string, Partial<State> | null> = {
   a_fresh: null,
   b_gap: {
-    signal: 900, lv: { cell: 14, gain: 2, patch: 0, ws: 0, data: 0 },
+    signal: 900, lv: { cell: 14, gain: 2, patch: 0, ws: 0, data: 0, gs: 0, pd: 0 },
     solved: { and: true, or: true, nand: true, cloud: true },
     has: { p_or: true, p_nand: true, p_cloud: true, p_gap: true },
     streak: 37, ds: 'gap', w: [0.42, -0.92, 0.17],
     log: ['Cloud solved: all 140 samples right. Next: Narrow gap.'],
   },
   c_xor: {
-    life: 3e6, lv: { cell: 59, gain: 7, patch: 5, ws: 0, data: 0 }, has: allBought, solved: ladderSolved,
+    life: 3e6, lv: { cell: 59, gain: 7, patch: 5, ws: 0, data: 0, gs: 0, pd: 0 }, has: allBought, solved: ladderSolved,
     ds: 'xor', w: [0.06, 0.05, 0.02], scene: { t: 22, len: 60, start: 900000, hype: 30, beats: ['swing', 'pr_nyt', 'minsky'], beat: 2 }, signal: 400000, hype: 19,
     log: ['XOR. Matching corners are red, opposite corners blue.'],
   },
   d_after: {
-    signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3, ws: 0, data: 0 }, has: allBought, solved: ladderSolved,
+    signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3, ws: 0, data: 0, gs: 0, pd: 0 }, has: allBought, solved: ladderSolved,
     ds: 'xor', w: [0.06, 0.05, 0.02], wall: true, log: ['Signal is gone, and confidence with it.'],
   },
   c_act1: (() => {
@@ -67,7 +67,18 @@ const STATES: Record<string, Partial<State> | null> = {
     C.setUnits(s, 1, 6);
     C.setUnits(s, 2, 6);
     for (let i = 0; i < 1400; i++) C.trainEpoch(C.net(s)!, C.trainSet(s, 'spiral'), 1);
-    s.rounds = 2;
+    C.net(s)!.rounds = 2;
+    return s;
+  })(),
+  i_checker: (() => {
+    // the checkerboard with a graduate student's advice on the dial, partway into training
+    const s = jumpState('checker', { log: ['A graduate student joins the lab.'], run: 1 });
+    C.setUnits(s, 1, 4);
+    C.setUnits(s, 2, 4);
+    C.setLr(s, 0.1);
+    const r = C.rng(2);
+    for (let i = 0; i < 230; i++) C.tick(s, 0.1, r);
+    s.insight = 900;
     return s;
   })(),
 };

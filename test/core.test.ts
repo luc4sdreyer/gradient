@@ -707,16 +707,18 @@ describe('backpropagation (the spring)', () => {
 });
 
 describe('Act 2, the spring: design, train, prove', () => {
-  /** in the spring on problem d, with XOR learned, every problem and the second layer owned */
+  /** in the spring on problem d, with XOR learned and every problem owned (the second layer, which
+      multiplies citations, only where a test asks for it) */
   const spring = (d: SpringId, extra: Partial<State> = {}): State => {
     const s = C.fresh();
     Object.assign(s, { phase: 'spring', thawed: true, ds: d });
-    Object.assign(s.has, { r_rumel: true, p_rings: true, p_moons: true, p_spiral: true, p_checker: true, r_deep: true });
+    Object.assign(s.has, { r_rumel: true, p_rings: true, p_moons: true, p_spiral: true, p_checker: true });
     return Object.assign(s, extra);
   };
   /** epochs until the bot's planned network holds the target on the test set, or -1 */
   const learnsIn = (d: SpringId, data: number, draw: number, max = 6000): number => {
     const s = spring(d);
+    s.has.r_deep = true;
     s.lv.data = data;
     s.nets[d] = C.springNet(d, draw);
     C.setUnits(s, 1, PLAN[d].h1);
@@ -765,12 +767,12 @@ describe('Act 2, the spring: design, train, prove', () => {
     for (let e = 0; e < 200; e++) C.trainEpoch(n, C.trainSet(s, 'rings'), 1);
     const grid = () => Array.from({ length: 400 }, (_, i) => C.netAt(n, (i % 20) / 10 - 0.95, Math.floor(i / 20) / 10 - 0.95)).join();
     const before = grid(), h0 = JSON.stringify(n.h);
-    s.rounds = 3;
+    n.rounds = 3;
     assert.equal(C.setUnits(s, 1, 3), true);
     assert.equal(n.h.length, 3);
     assert.equal(JSON.stringify(n.h.slice(0, 2)), h0);
     assert.equal(grid(), before, 'the new unit has no say yet');
-    assert.equal(s.rounds, 0, 'a new design starts the proof over');
+    assert.equal(n.rounds, 0, 'a new design starts the proof over');
     C.setUnits(s, 1, 2);
     assert.equal(JSON.stringify(n.h), h0);
     assert.equal(grid(), before);
@@ -798,7 +800,7 @@ describe('Act 2, the spring: design, train, prove', () => {
     assert.equal(C.units(n), 1);
   });
 
-  test('a proof is five test evaluations in a row above target; it pays val × elegance once', () => {
+  test('a proof is five test evaluations in a row above target; it multiplies citations and pays PROOF_SEC of them', () => {
     const s = spring('xor');
     const n = C.net(s)!;
     for (let e = 0; e < 600; e++) C.trainEpoch(n, C.trainSet(s, 'xor'), 1);
@@ -807,18 +809,20 @@ describe('Act 2, the spring: design, train, prove', () => {
     const r = rnd(), ev: C.TickEvent[] = [];
     for (let i = 0; i < (C.K.EVAL * C.K.ROUNDS) / 0.5 - 1; i++) ev.push(...C.tick(s, 0.5, r));
     assert.equal(ev.length, 0, 'not yet');
-    assert.equal(s.rounds, C.K.ROUNDS - 1);
+    assert.equal(n.rounds, C.K.ROUNDS - 1);
     ev.push(...C.tick(s, 0.5, r));
     assert.deepEqual(ev, ['proved']);
     assert.equal(s.proved.xor, 2);
-    assert.ok(Math.abs(s.insight - C.SPRING.xor.val * 2) < 0.1, `paid ${s.insight}`);
+    const rate = C.SPRING.xor.cite * C.K.PROOF_X * 2;
+    assert.ok(Math.abs(C.citations(s) - rate) < 1e-9, 'XOR at par: its citations ×5');
+    assert.ok(Math.abs(s.insight - C.K.PROOF_SEC * rate) < 0.1, `paid ${s.insight}`);
     // the same network again earns nothing more than citations
     const i0 = s.insight;
     for (let i = 0; i < 60; i++) assert.deepEqual(C.tick(s, 0.5, r), []);
     assert.ok(Math.abs(s.insight - i0 - 30 * C.citations(s)) < 0.5);
   });
 
-  test('elegance: ×2 at par, less above; a leaner proof later pays the difference', () => {
+  test('elegance: ×2 at par, less above; a leaner proof later raises the multiplier and pays for the rise', () => {
     assert.equal(C.elegance('rings', 3), 2);
     assert.equal(C.elegance('rings', 2), 2);
     assert.equal(C.elegance('rings', 6), 1.5);
@@ -833,8 +837,10 @@ describe('Act 2, the spring: design, train, prove', () => {
     for (let i = 0; i < 22; i++) ev.push(...C.tick(s, 0.5, r));
     assert.deepEqual(ev, ['leaner']);
     assert.equal(s.proved.rings, 3);
-    const cite = C.SPRING.rings.cite * 1.5 * 10 + C.SPRING.rings.cite * 2 * 1;
-    assert.ok(Math.abs(s.insight - C.SPRING.rings.val * 0.5 - cite) < 1, `paid ${s.insight}`);
+    // 10 s of citations at ×1.5 elegance, the proof's 30 s of the rise, then 1 s at ×2
+    const at = (e: number) => C.SPRING.rings.cite * C.K.PROOF_X * e;
+    const want = 10 * at(1.5) + C.K.PROOF_SEC * (at(2) - at(1.5)) + 1 * at(2);
+    assert.ok(Math.abs(s.insight - want) < 0.5, `paid ${s.insight}, expected ${want}`);
   });
 
   test('Train off stops backprop; the learning rate dial is bounded', () => {
@@ -847,13 +853,14 @@ describe('Act 2, the spring: design, train, prove', () => {
     s.lv.ws = 2;
     assert.equal(C.epochRate(s), C.K.EPOCHS * C.K.WS ** 2);
     C.setLr(s, 1e6);
-    assert.equal(s.lr, C.K.LR_MAX);
+    assert.equal(C.lrOf(C.net(s)!), C.K.LR_MAX);
     C.setLr(s, 0);
-    assert.equal(s.lr, C.K.LR_MIN);
+    assert.equal(C.lrOf(C.net(s)!), C.K.LR_MIN);
   });
 
   test('a runaway learning rate saturates instead of overflowing', () => {
     const s = spring('spiral');
+    s.has.r_deep = true;
     C.setUnits(s, 2, 6);
     const n = C.net(s)!;
     for (let e = 0; e < 300; e++) C.trainEpoch(n, C.trainSet(s, 'spiral'), C.K.LR_MAX);
@@ -874,7 +881,8 @@ describe('Act 2, the spring: design, train, prove', () => {
 
   test('citations pay Insight per second for every proved problem, online and offline', () => {
     const s = spring('rings', { proved: { xor: 2, rings: 4 } });
-    const rate = C.SPRING.xor.cite * 2 + C.SPRING.rings.cite * 1.75;
+    // the problems' own citations, multiplied by each proof: ×2.5 × elegance
+    const rate = (C.SPRING.xor.cite + C.SPRING.rings.cite) * C.K.PROOF_X * 2 * C.K.PROOF_X * 1.75;
     assert.ok(Math.abs(C.citations(s) - rate) < 1e-9);
     s.train = false;
     C.tick(s, 1, rnd());
@@ -882,18 +890,21 @@ describe('Act 2, the spring: design, train, prove', () => {
     assert.ok(Math.abs(C.offline(s, 100) - rate * 100) < 1e-9);
   });
 
-  test('the spring sells problems, research, data and workstations, in order, for Insight', () => {
+  test('the spring sells problems, research, data, workstations, students and postdocs, in order, for Insight', () => {
     const s = C.fresh();
-    Object.assign(s, { phase: 'spring', thawed: true, ds: 'xor', insight: 1e7, signal: 0 });
+    Object.assign(s, { phase: 'spring', thawed: true, ds: 'xor', insight: 1e30, signal: 0 });
     const buyable = () => C.UP.filter(u => C.visible(s, u)).map(u => u.id).sort();
     assert.deepEqual(buyable(), []);
     s.proved.xor = 2;
-    assert.deepEqual(buyable(), ['p_rings', 'ws']);
+    assert.deepEqual(buyable(), ['gs', 'p_rings', 't_mom', 'ws']);
     C.buy(s, 'p_rings');
     assert.equal(s.ds, 'rings');
     assert.deepEqual(C.avail(s), ['xor', 'rings']);
     s.proved.rings = 3;
+    assert.deepEqual(buyable(), ['c_nips', 'gs', 'p_moons', 't_mom', 't_stop', 'ws']);
     C.buy(s, 'p_moons');
+    assert.ok(buyable().includes('t_obd'));
+    assert.ok(buyable().includes('pd'));
     assert.ok(buyable().includes('data'));
     C.buy(s, 'data');
     C.buy(s, 'data');
@@ -902,12 +913,162 @@ describe('Act 2, the spring: design, train, prove', () => {
     assert.equal(C.buy(s, 'data'), false);
     assert.ok(!buyable().includes('r_deep'));
     s.proved.moons = 3;
-    assert.deepEqual(buyable(), ['p_spiral', 'r_deep', 'ws']);
+    for (const id of ['p_spiral', 'r_deep']) assert.ok(buyable().includes(id as C.UpgradeId), id);
+    assert.ok(!buyable().includes('t_batch'));
     C.buy(s, 'p_spiral');
+    assert.ok(buyable().includes('t_batch'));
     s.proved.spiral = 12;
     assert.ok(buyable().includes('p_checker'));
+    assert.ok(buyable().includes('c_jnl'));
     assert.equal(s.signal, 0);
-    assert.ok(s.insight < 1e7);
+    assert.ok(s.insight < 1e30);
+    // students and postdocs have no limit
+    for (let i = 0; i < 200; i++) C.buy(s, 'gs');
+    assert.equal(s.lv.gs, 200);
+  });
+
+  /** epochs until a network of h1 + h2 units from draw 0 holds the target, with the given techniques */
+  const epochsTo = (d: SpringId, h1: number, h2: number, data: number, lr: number, tech: C.Tech): number => {
+    const s = spring(d);
+    s.lv.data = data;
+    const n = C.springNet(d, 0, h1, h2), D = C.trainSet(s, d);
+    for (let e = 1; e <= 4000; e++) {
+      C.trainEpoch(n, D, lr, tech);
+      if (e % 20 === 0 && C.testAccuracy(s, n) >= C.SPRING[d].target) return e;
+    }
+    return Infinity;
+  };
+
+  test('momentum trains the spiral much faster at the same dial setting', () => {
+    const plain = epochsTo('spiral', 6, 6, 1, 1, C.PLAIN), mom = epochsTo('spiral', 6, 6, 1, 1, { mom: C.K.MOM, batch: 0 });
+    assert.ok(mom < plain * 0.5, `momentum ${mom}, plain ${plain}`);
+  });
+
+  test('online updates beat the plain rule at its best dial setting on the big checkerboard', () => {
+    const plain = epochsTo('checker', 4, 4, 1, 3, C.PLAIN), online = epochsTo('checker', 4, 4, 1, 1, { mom: 0, batch: C.K.BATCH });
+    assert.ok(online < plain * 0.5, `online ${online}, plain ${plain}`);
+  });
+
+  test('research switches the techniques on, and journals multiply citations', () => {
+    const s = spring('rings', { proved: { xor: 2 } });
+    assert.deepEqual(C.tech(s), C.PLAIN);
+    s.has.t_mom = s.has.t_batch = true;
+    assert.deepEqual(C.tech(s), { mom: C.K.MOM, batch: C.K.BATCH });
+    delete s.has.t_mom;
+    delete s.has.t_batch;
+    // every spring purchase raises citations: one-time upgrades at least ×5, repeatables ×2 a level,
+    // students and postdocs add citations of their own
+    for (const u of C.UP) {
+      if (u.phase !== 'spring' || (u.once && u.ds)) continue;
+      const before = C.citations(s);
+      if (u.once) s.has[u.id] = true;
+      else s.lv[u.id]++;
+      const x = C.citations(s) / before;
+      // the alumni network multiplies students only (its own test: ×8 in play, where students are many)
+      if (u.id === 'alumni') assert.ok(x > 1, u.id);
+      else if (u.once) assert.ok(x >= 5, `${u.id} ×${x}`);
+      else if (C.CITES[u.id]) assert.equal(x, 2, u.id);
+      else assert.ok(C.PRODUCERS[u.id]! > 0 && x > 1, u.id);
+    }
+  });
+
+  test('the alumni network goes on sale at 200 graduate students and makes each one 100 times as productive', () => {
+    const s = spring('rings', { proved: { xor: 2 }, insight: 1e30 });
+    const alumni = C.UP.find(u => u.id === 'alumni')!;
+    s.lv.gs = 199;
+    assert.equal(C.visible(s, alumni), false);
+    s.lv.gs = 200;
+    assert.equal(C.visible(s, alumni), true);
+    const students = () => C.citeBase(s) - C.SPRING.xor.cite;
+    assert.equal(students(), 200 * C.PRODUCERS.gs!);
+    assert.equal(C.buy(s, 'alumni'), true);
+    assert.equal(students(), 200 * C.PRODUCERS.gs! * C.K.ALUMNI);
+    s.lv.gs++;
+    assert.equal(students(), 201 * C.PRODUCERS.gs! * C.K.ALUMNI, 'every student hired later counts 100 times too');
+  });
+
+  test('early stopping rests a run that holds its target, and only then', () => {
+    const s = spring('xor', { has: { t_stop: true } });
+    const n = C.net(s)!;
+    assert.equal(C.holding(s, n), false);
+    C.tick(s, 1, rnd());
+    assert.equal(n.epochs, C.K.EPOCHS, 'below target it trains');
+    for (let e = 0; e < 600; e++) C.trainEpoch(n, C.trainSet(s, 'xor'), 1);
+    assert.equal(C.holding(s, n), true);
+    const e0 = n.epochs;
+    C.tick(s, 1, rnd());
+    assert.equal(n.epochs, e0, 'at target it rests');
+    delete s.has.t_stop;
+    C.tick(s, 1, rnd());
+    assert.equal(n.epochs, e0 + C.K.EPOCHS);
+  });
+
+  test('Optimal Brain Damage removes the unit that matters least; without it, the newest goes', () => {
+    const s = spring('rings');
+    C.setUnits(s, 1, 4);
+    const n = C.net(s)!;
+    n.o = [2, 0.01, -3, 1.5, 0];
+    const h = n.h.map(w => [...w]);
+    C.setUnits(s, 1, 3);
+    assert.deepEqual(n.h, h.slice(0, 3), 'the newest unit goes');
+    s.has.t_obd = true;
+    n.o = [2, 0.01, -3, 0];
+    C.setUnits(s, 1, 2);
+    assert.deepEqual(n.h, [h[0], h[2]], 'the unit with the smallest output weight goes');
+    assert.deepEqual(n.o, [2, -3, 0]);
+    // through a second layer, a first-layer unit matters as much as its weights into it
+    C.setUnits(s, 1, 3);
+    C.setUnits(s, 2, 2);
+    n.h2 = [[1, 1, 0.001, 0], [-1, 1, 0.002, 0]];
+    C.setUnits(s, 1, 2);
+    assert.deepEqual(n.h2.map(w => w.length), [3, 3]);
+    assert.equal(C.weakest(n, 2), Math.abs(n.o[0]!) <= Math.abs(n.o[1]!) ? 0 : 1);
+  });
+
+  test('graduate students sweep the learning rate on your design, one rate at a time', () => {
+    const s = spring('xor');
+    const n = C.net(s)!;
+    C.tick(s, C.K.SWEEP, rnd());
+    assert.equal(n.swept, undefined, 'no students, no sweep');
+    s.lv.gs = 1;
+    C.tick(s, C.K.SWEEP / 2, rnd());
+    assert.equal(n.swept!.length, Math.floor(C.SWEEP_LRS.length / 2), 'half the time, half the rates');
+    assert.equal(C.lrHint(n), null, 'no advice until the sweep is done');
+    C.tick(s, C.K.SWEEP / 2 + 0.01, rnd());
+    const h = C.lrHint(n)!;
+    assert.ok(h, 'done');
+    const b = C.SWEEP_LRS.indexOf(h.best);
+    assert.equal(h.lo, C.SWEEP_LRS[Math.max(0, b - 1)]);
+    assert.equal(h.hi, C.SWEEP_LRS[Math.min(C.SWEEP_LRS.length - 1, b + 1)]);
+    assert.ok(n.swept!.every((v, i) => v >= n.swept![b]! || i === b));
+    // new weights keep the advice (same design); a new design starts the sweep over
+    C.newWeights(s);
+    assert.deepEqual(C.lrHint(C.net(s)!), h);
+    C.setUnits(s, 1, 3);
+    assert.equal(C.lrHint(C.net(s)!), null);
+    // a new student makes the sweeps longer, so they start over too
+    C.tick(s, C.K.SWEEP + 0.01, rnd());
+    assert.ok(C.lrHint(C.net(s)!));
+    s.insight = 1e6;
+    s.proved.moons = 3;
+    assert.equal(C.buy(s, 'gs'), true);
+    assert.equal(C.lrHint(C.net(s)!), null);
+  });
+
+  test('a short sweep can mislead; more students run longer sweeps that get it right', () => {
+    // the spiral with momentum and online updates trains at 0.1 and fails at 0.3 (see the plan):
+    // one student's short sweep favours 0.3, which looks best early; three students find 0.1
+    const best = (gs: number) => {
+      const s = spring('spiral', { has: { r_deep: true, t_mom: true, t_batch: true } });
+      s.lv.data = 2;
+      s.lv.gs = gs;
+      const n = C.springNet('spiral', 0, 6, 6);
+      n.swept = C.SWEEP_LRS.map(lr => C.trialLoss(s, n, lr));
+      return C.lrHint(n)!.best;
+    };
+    assert.equal(best(1), 0.3);
+    assert.equal(best(3), 0.1);
+    assert.equal(PLAN.spiral.both, 0.1);
   });
 
   test('the spring offers every problem it has, with a tick on the proved ones', () => {

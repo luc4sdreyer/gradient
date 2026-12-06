@@ -9,7 +9,9 @@ reviews, Hype and the Widrow–Hoff rule, and the Navy demonstration; then the A
 machines and no money, hidden layers wired by hand for Insight, and the research that ends with
 backpropagation learning XOR on screen; then Act 2's first chapter, the spring of 1986–1990: you
 design networks (units, a second layer, the learning rate, more data), backprop trains them, and
-each one is proved on held-out test points for Insight.
+each one is proved on held-out test points for Insight. Research adds momentum, early stopping,
+pruning and online updates, and graduate students sweep the learning rate and rule out the rates
+that look wrong.
 
 ## Play
 

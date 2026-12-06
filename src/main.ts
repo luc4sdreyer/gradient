@@ -67,6 +67,15 @@ const MSG: Record<string, string> = {
   pv_moons: 'Two moons proved. More data, not a bigger network, closed the gap between training and test. The second hidden layer and the spiral are for sale.',
   pv_spiral: 'Spiral proved. A second layer of units builds shapes out of lines; depth does what width does slowly. The checkerboard is for sale.',
   pv_checker: 'Checkerboard proved. Networks trained by backprop can learn shapes nobody drew for them. Industry is starting to notice.',
+  t_mom: '1986. The backprop paper itself suggests it: let each step keep some of the last one, like a ball rolling downhill. Long, shallow slopes go much faster. Turn the dial down if the loss starts to swing.',
+  c_nips: '1987. The first Neural Information Processing Systems conference meets in Denver. Physicists, biologists and engineers in one room, citing each other.',
+  t_stop: 'Early stopping: watch the held-out points, and stop training once they are right. Training longer only teaches the network the quirks of its training points.',
+  t_obd: '1989. LeCun, Denker and Solla at Bell Labs prune a trained network by asking which weights it would miss least. Removing a unit now takes the one that matters least.',
+  t_batch: 'Online updates: step after every few points instead of after a whole pass. On a big training set that is many more steps for the same work, and noisier ones. Turn the dial down.',
+  c_jnl: '1989. MIT Press launches Neural Computation, a journal for exactly this kind of work.',
+  gs: 'A graduate student joins the lab. Students write papers, and sweep the learning rate on each design you try: a short training run at every rate, and a report of the ones that look wrong. Short runs can mislead; the first three students each run longer sweeps.',
+  alumni: 'Two hundred students on: the lab’s alumni run groups of their own, cite its papers and send it their best students. Every graduate student is now worth a hundred.',
+  pd: 'A postdoc joins the lab, with a doctorate and a backlog of papers to write.',
   newsreel2: 'Newsreel, 1987: “The electronic brain is back, and this time it has a hidden layer. Its makers say it is not hiding anything.”',
   jump: '',
 };
@@ -97,14 +106,16 @@ const note = (text: string): void => {
 const solvedKey = (ds: DatasetId): string => (S.phase === 'lab' ? ds : `w_${ds}`);
 const fmt = (n: number): string => {
   if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1) : String(Math.floor(n));
-  const u = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx'];
+  // past the named sizes, scientific notation: idle numbers keep growing
+  if (n >= 1e36) return n.toExponential(2).replace('e+', 'e');
+  const u = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
   let i = -1;
   while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
   return (n < 10 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : Math.floor(n)) + u[i]!;
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v8';
+const SAVE_KEY = 'gradient-proto-v9';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -476,7 +487,7 @@ function showCard(kind: Card): void {
     $('endalt').textContent = 'Not yet';
     $('endalt').hidden = false;
   } else if (kind === 'thaw') {
-    const n = S.nets.xor;
+    const n = C.net(S);
     $('endh').textContent = 'Backpropagation, 1986';
     $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
     $('endstats').textContent = `The winter: ${minutes(S.t - (S.winterAt ?? S.t))}`;
@@ -626,12 +637,11 @@ const HINT = {
 const pct0 = (a: number) => `${Math.round(a * 100)}%`;
 /** the spring's goal line: what proving takes, and what the current design would pay */
 function springGoal(d: SpringId, n: Net): string {
-  const P = C.SPRING[d], u = C.units(n), was = S.proved[d], e = C.elegance(d, u);
-  const eleg = `${u} unit${u === 1 ? '' : 's'}, par ${P.par}: elegance ×${e.toFixed(2)}`;
+  const P = C.SPRING[d], u = C.units(n), was = S.proved[d], x = (k: number) => `×${(C.K.PROOF_X * C.elegance(d, k)).toFixed(2)}`;
   if (!S.thawed) return 'Backprop is learning XOR.';
-  if (was === undefined) return `Prove it: hold ${pct0(P.target)} on the test points for ${C.K.ROUNDS} checks in a row. ${eleg}, pays ${fmt(P.val * e)} Insight.`;
-  if (u < was) return `Proved with ${was} units. Prove it with ${u} (×${e.toFixed(2)}) for ${fmt(P.val * (e - C.elegance(d, was)))} more Insight.`;
-  return `Proved with ${was} unit${was === 1 ? '' : 's'} (×${C.elegance(d, was).toFixed(2)}).${was > P.par ? ' A leaner network pays more.' : ' At par.'}`;
+  if (was === undefined) return `Prove it: hold ${pct0(P.target)} on the test points for ${C.K.ROUNDS} checks in a row. With ${u} unit${u === 1 ? '' : 's'} (par ${P.par}), the proof multiplies citations ${x(u)}.`;
+  if (u < was) return `Proved with ${was} units: citations ${x(was)}. Prove it with ${u} for ${x(u)}.`;
+  return `Proved with ${was} unit${was === 1 ? '' : 's'}: citations ${x(was)}.${was > P.par ? ' A leaner network multiplies more.' : ' At par.'}`;
 }
 function frame(): void {
   const r = C.rule(S), hid = C.hiddenMode(S), rv = hid ? C.revealed(S) : null, a = rv ? rv.acc : C.accuracy(S);
@@ -684,7 +694,7 @@ function frame(): void {
   } else cap.style.display = 'none';
   $('acclab').textContent = rv ? `Accuracy on the ${rv.n} labels you have seen`
     : S.phase === 'winter' ? 'Accuracy · your hand-wired network'
-    : S.phase === 'spring' ? `Training accuracy · ${n?.epochs ?? 0} passes over ${C.points(S).length} points`
+    : S.phase === 'spring' ? `Training accuracy · ${n?.epochs ?? 0} passes over ${C.points(S).length} points${n && C.holding(S, n) ? ' · stopped early' : ''}`
     : r === 3 ? `Accuracy · Widrow–Hoff, learning rate ${etaFmt(S.eta)}`
     : S.ds === 'xor' ? 'Accuracy · a line tops out at 75%'
     : mg && mg.ratio > 0 ? `Accuracy · margin ${Math.round(mg.ratio * 100)}% of best, ×${mg.mult.toFixed(2)}`
@@ -710,7 +720,7 @@ function frame(): void {
   const showStk = (!!need && !S.solved[S.ds]) || proving;
   $('stkw').hidden = !showStk;
   if (showStk) {
-    const k = proving ? S.rounds : Math.min(S.streak, need), of = proving ? C.K.ROUNDS : need;
+    const k = proving ? n?.rounds ?? 0 : Math.min(S.streak, need), of = proving ? C.K.ROUNDS : need;
     $('stklab').textContent = proving ? `Proof · test checks in a row, every ${C.K.EVAL} s` : 'Your streak';
     $('stk').textContent = `${k} / ${of}`;
     $('stkbar').style.width = (k / of) * 100 + '%';
@@ -746,8 +756,20 @@ function frame(): void {
       $('errlab').textContent = spring() ? 'Training loss, last 30 s · too high and it thrashes, too low and it crawls' : 'Squared error, last 30 s · too high and it swings, too low and it crawls';
       errs.length = 0;
     }
-    const v = spring() ? S.lr : S.eta;
+    const v = spring() ? (n ? C.lrOf(n) : C.K.LR) : S.eta;
     $('etav').textContent = etaFmt(v);
+    // the graduate students' advice: the band of rates they have not ruled out, on the slider's scale
+    const students = spring() && S.lv.gs > 0 && !!n;
+    $('lrhint').hidden = !students;
+    if (students && n) {
+      const h = C.lrHint(n), lo = Math.log10(C.K.LR_MIN), span = Math.log10(C.K.LR_MAX) - lo;
+      const at = (r: number) => ((Math.log10(r) - lo) / span) * 100;
+      $('lrband').style.left = h ? at(h.lo) + '%' : '0';
+      $('lrband').style.width = h ? at(h.hi) - at(h.lo) + '%' : '0';
+      const who = S.lv.gs === 1 ? 'Your graduate student' : `Your ${S.lv.gs} graduate students`;
+      $('lrhtxt').textContent = h ? `${who}: not below ${etaFmt(h.lo)}, not above ${etaFmt(h.hi)}. Best in their sweep: ${etaFmt(h.best)}.`
+        : `${who} ${S.lv.gs === 1 ? 'is' : 'are'} sweeping the learning rate on this design: ${n.swept?.length ?? 0} of ${C.SWEEP_LRS.length} rates tried.`;
+    }
     if (document.activeElement !== sl) sl.value = String(Math.log10(v));
     drawErr();
   }
@@ -822,16 +844,16 @@ function loop(now: number): void {
       say('wall');
       showCard('act1');
     } else if (k === 'thaw') {
-      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.`);
+      note(`Backprop learned XOR in ${curNet()?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.`);
       say('newsreel2');
       say('spring');
       showCard('thaw');
     } else if (k === 'proved') {
       const u = S.proved[cur as SpringId]!;
-      say('pv_' + cur, `${C.DS[cur].name} proved with ${u} unit${u === 1 ? '' : 's'}: +${fmt(C.SPRING[cur as SpringId].val * C.elegance(cur as SpringId, u))} Insight.`);
+      say('pv_' + cur, `${C.DS[cur].name} proved with ${u} unit${u === 1 ? '' : 's'}: citations ×${(C.K.PROOF_X * C.elegance(cur as SpringId, u)).toFixed(2)}.`);
       psig = sig = '';
       if (cur === 'checker') showCard('spring');
-    } else if (k === 'leaner') note(`${C.DS[cur].name} proved again with ${S.proved[cur as SpringId]} units: a leaner network, and the citations follow.`);
+    } else if (k === 'leaner') note(`${C.DS[cur].name} proved again with ${S.proved[cur as SpringId]} units: citations ×${(C.K.PROOF_X * C.elegance(cur as SpringId, S.proved[cur as SpringId]!)).toFixed(2)} from it now.`);
   }
   if (S.last !== before && C.rate(S) < 12) flash.push({ i: S.last, t: now });
   frame();
@@ -888,6 +910,7 @@ $('design').addEventListener('click', e => {
   }
 });
 $('neww').addEventListener('click', () => C.newWeights(S));
+
 $('rvgo').addEventListener('click', () => {
   if (S.review) C.choose(S, C.REVIEWS[S.review.i]!.ds);
   psig = '';
@@ -899,7 +922,8 @@ $('combs').addEventListener('click', e => {
 $('ups').addEventListener('click', e => {
   const id = closestData(e, 'u') as UpgradeId | undefined;
   if (id && C.buy(S, id)) {
-    if (MSG[id]) say(id);
+    // a repeatable speaks once, on its first level: students are hired by the dozen
+    if (MSG[id] && !(id in S.lv && S.lv[id as keyof State['lv']] > 1)) say(id);
     psig = '';
   }
 });
@@ -956,7 +980,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 8 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 9 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {
