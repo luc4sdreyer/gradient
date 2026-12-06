@@ -48,7 +48,16 @@ const MSG: Record<string, string> = {
   newsreel: 'Newsreel, 1970: “The machine that would one day walk, talk and see has been moved to a storage cupboard. It has not complained.”',
   w_xor: 'XOR, solved by lines nobody chose and an output that learned how much to trust each. That is a hidden layer. Nobody will fund it. Island is for sale.',
   w_island: 'The island, fenced in at random. Random units are cheap one at a time and expensive by the dozen. The L is for sale.',
-  w_ell: 'The L, solved. Enough random lines can carve out any shape; the trouble is how many it takes.',
+  w_ell: 'The L, solved. Enough random lines can carve out any shape; the trouble is how many it takes. Stripes is for sale.',
+  w_stripes: 'Stripes, solved by a crowd of lines that happen to lie nearly parallel. Two islands is for sale.',
+  w_twin: 'Two islands, fenced in by dozens of lines nobody chose. That is as far as random wiring goes: the next step is to train them.',
+  p_stripes: 'Stripes: four parallel boundaries. Random lines are almost never parallel, so it takes a crowd.',
+  p_twin: 'Two islands: two closed regions, and the most valuable problem of the winter.',
+  ug: 'The first undergraduate starts on the grunt work: firing samples all day, exactly as you would.',
+  c_dram: '1970. Intel’s 1103 goes on sale, the first DRAM chip. Core memory’s days are numbered, and the mainframe runs twice as fast.',
+  c_4004: '1971. The Intel 4004 puts a processor on a single chip. The mainframe runs twice as fast again.',
+  c_altair: '1975. The Altair 8800 is on the cover of Popular Electronics: a computer kit for $439. The department buys several.',
+  c_vax: '1977. DEC’s VAX-11/780: a million instructions a second, and the department has its own.',
   p_island: 'The island: mostly sea, so even a poor network earns here. Fencing in the red takes many more units.',
   p_ell: 'The L: two arms of red around a blue corner.',
   r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which units the output barely uses. Every few seconds the weakest is rewired, and kept only if that helps.',
@@ -115,7 +124,7 @@ const fmt = (n: number): string => {
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v10';
+const SAVE_KEY = 'gradient-proto-v11';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -661,8 +670,9 @@ function frame(): void {
   const rt = $('rate');
   if (lab || S.phase === 'winter') {
     // samples fired blind: photocells in the lab, the mainframe (and Werbos's student) in the winter
-    const ps = C.rate(S) * (a - C.K.LOSS * (1 - a)) * C.value(S);
-    rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from ${lab ? 'photocells' : S.has.r_werbos ? 'the mainframe and a graduate student' : 'the mainframe'}`;
+    const ps = (C.rate(S) + C.hands(S)) * (a - C.K.LOSS * (1 - a)) * C.value(S);
+    const ug = S.lv.ug, from = lab ? 'photocells' : `the mainframe${S.has.r_werbos ? ', a graduate student' : ''}${ug ? ` and ${ug} undergraduate${ug === 1 ? '' : 's'}` : ''}`;
+    rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from ${from}`;
     rt.classList.toggle('neg', ps < 0);
   } else {
     const ct = C.citations(S);
@@ -983,7 +993,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 10 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 11 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {

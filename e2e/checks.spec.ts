@@ -9,7 +9,7 @@ import type { Stage } from '../src/playtest.ts';
 const STAGES: Record<Stage, DatasetId> = {
   and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
   hebb: 'drift', ptron: 'gap', noisy: 'noisy', rival: 'noisy', promise: 'radar', demo: 'radar', after: 'xor',
-  winter: 'xor', island: 'island', ell: 'ell', backprop: 'xor',
+  winter: 'xor', island: 'island', ell: 'ell', stripes: 'stripes', twin: 'twin', backprop: 'xor',
   spring: 'xor', rings: 'rings', moons: 'moons', spiral: 'spiral', checker: 'checker',
 };
 
@@ -91,7 +91,7 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
 
 test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
   await jump(page, 'cloud');
-  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, unit: 0, gs: 0, pd: 0 } });
+  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, unit: 0, ug: 0, gs: 0, pd: 0 } });
   const px = await plot(page);
   const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
   const before = await state(page);
@@ -260,6 +260,23 @@ test('in the winter you buy random units: each adds a line and mainframe time, a
   await expect(page.locator('[data-u="r_linn"]')).toBeVisible();
 });
 
+test('the late winter: undergraduates fire for you, semiconductor upgrades speed the mainframe, and bigger problems pay more', async ({ page }) => {
+  await jump(page, 'twin');
+  await expect(page.locator('#dsname')).toHaveText('Two islands · 2 random units');
+  await expect(page.locator('#rate')).toContainText('15 undergraduates');
+  await expect(page.locator('[data-u="ug"] .lv')).toHaveText('15');
+  await expect(page.locator('[data-u="c_vax"]')).toContainText('VAX-11/780');
+  const rate = () => page.evaluate(() => window.gradient.core.rate(window.gradient.state));
+  const before = await rate();
+  await setState(page, { insight: 1e7 });
+  // the shop redraws when Insight changes: click once it has
+  await expect.poll(async () => { await page.click('[data-u="c_vax"]'); return (await state(page)).has.c_vax; }, { timeout: 5000 }).toBe(true);
+  expect(await rate()).toBe(2 * before - C.K.STUDENT); // the mainframe doubles; the graduate student does not
+  await expect(page.locator('#log')).toContainText('VAX-11/780');
+  // the undergraduates' samples count toward the streak, with no clicks
+  await expect.poll(async () => (await state(page)).streak, { timeout: 5000 }).toBeGreaterThan(5);
+});
+
 test('backprop ends the winter and learns XOR on screen', async ({ page }) => {
   await jump(page, 'backprop');
   await page.click('[data-sp="5"]');
@@ -380,7 +397,7 @@ test('progress is saved in the browser and survives a reload', async ({ page }) 
 });
 
 test('a save from an hour ago earns photocell signal offline', async ({ page }) => {
-  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0, ws: 0, data: 0, unit: 0 }, saved: Date.now() - 3600e3 };
+  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0, ws: 0, data: 0, unit: 0, ug: 0 }, saved: Date.now() - 3600e3 };
   // planted before the page's scripts run: the old page saves over it as it unloads
   await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(s)]);
   await page.reload();

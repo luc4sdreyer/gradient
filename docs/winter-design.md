@@ -219,3 +219,44 @@ With units as the generator and the softer streak (round 13), the problems cost 
 - Whether buying units feels like a loop or a shopping list: the line flash and the diagram are the feedback.
 - Whether Linnainmaa's rewiring reads as the research working: one flash every 15 s and accuracy creeping up.
 - The stretch between Werbos and backprop (4:13 for the bot) offers only more units: since round 13 they raise output, so it should read as an idle climb rather than a dead stretch.
+
+## The second half (round 14)
+
+Lucas, on the 11-minute winter: the loop is good, so don't rebalance it; add to it until the winter lasts about 20 minutes, with the sense of progression coming from a rising production rate, and big numbers as a free reward. Everything before Werbos is unchanged.
+
+### What it adds
+
+- **Undergraduates** (after Werbos): a repeatable generator, 600 Insight and ×1.15 each. Each fires a sample a second for you, as you would, so their correct samples count toward your streak: they are the autoclickers. They earn offline too.
+- **Semiconductor upgrades**, each doubling the mainframe, in order:
+
+| Upgrade | Cost | Also requires |
+| --- | --- | --- |
+| Semiconductor memory (Intel 1103, 1970) | 1,600 | Werbos |
+| The microprocessor (Intel 4004, 1971) | 4,800 | |
+| The Altair 8800 (1975) | 40,000 | The L solved |
+| The VAX-11/780 (1977) | 300,000 | Stripes solved |
+
+- **Two problems after the L**, each with its own seeded units, chosen so accuracy never dips:
+
+| Problem | Pays | Cost | First unit | Streak | Units: 2 → 8 → 16 → 24 → 30 |
+| --- | --- | --- | --- | --- | --- |
+| Stripes: diagonal bands, red and blue in turn | ×8 | 10,000 | 160 | 60 | 71% → 80% → 93% → 94% → 96% |
+| Two islands: two red discs in a blue sea | ×25 | 180,000 | 2,000 | 70 | 73% → 81% → 91% → 95% → 96% |
+
+  Their values are set so that opening one never lowers output: the new problem's starting network out-earns the last one at 95% (a unit test keeps it so). At ×5 and ×12 the bot's Insight per second fell on each purchase, by 17% and 10%.
+- **Backprop** now needs Two islands solved and costs 1.5 million. The winter's Insight stays in the winter: the spring starts from 0, since its first prices are 10 (a graduate student) and 100 (a workstation), and a winter's leftovers would buy its first minutes outright.
+
+### Pacing and production
+
+The attentive bot's winter takes 21:03 (Werbos at 6:28 as before, backprop learning XOR at 93:32); the novice's 21:59. Its Insight per second at each purchase:
+
+| Purchase | Island | Linnainmaa | L | Werbos | 1103 | 4004 | Stripes | Altair | Two islands | VAX |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Insight a second | 9 | 20 | 19 | 63 | 114 | 253 | 335 | 3,267 | 3,800 | 27,591 |
+
+The longest gaps without a one-time purchase are 3:28 (VAX to backprop) and 3:19 (Altair to Two islands), filled by units and undergraduates.
+
+### Notes
+
+- With undergraduates, the late problems solve themselves within seconds of opening; what they offer is a higher value per sample and a new set of cheap units.
+- The L still opens slightly below the island's output (the bot's Insight per second goes from 20 to 19). It is part of the loop Lucas asked to keep, so it is left alone.
