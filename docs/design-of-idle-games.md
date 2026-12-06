@@ -64,6 +64,132 @@ Antimatter Dimensions is the textbook case of stacked layers. In order: Dimensio
 
 To prototype layered prestige quickly, use The Modding Tree. It is a JavaScript engine for idle games by Acamaeda, built from Jacorb90's Prestige Tree.
 
+## What Antimatter Dimensions' creator says
+
+Hevipelle, who made Antimatter Dimensions, talked about its design in an Incremental DB interview around the Reality update, which he called the last content update. Points that matter for a designer:
+
+- **Borrow mechanics, then push them further.** The game began as his project for learning JavaScript, and he wanted to build a game he would want to play himself. Each core system came from another game: polynomial growth from Derivative Clicker, prestige layers from Realm Grinder, automation from Transport Defender and challenges from Idle Wizard. He says he took most of them "further than in their original games."
+- **It grew without a plan.** The game "basically just evolved over time" with no end in mind. The layers stacked up one after another, and nothing was designed backwards from an ending.
+- **The opening can be thin if it sets up what follows.** He admits the start is "just 'click the green button' -simulator", with little choice, but he says it is necessary for what comes after.
+- **Weak content is worse than no content.** His regret is Time Dilation, the stretch just before the first Reality. The Reality update sped that part up. He redid the last Celestial four times because the first three versions didn't satisfy him. He ended the game rather than "force content that would end up being like time dilation", and says the ending gave him closure.
+- **The community is part of the game.** The news ticker was community-written from the start, full of in-jokes, until there were more suggestions than he could curate. He leaned on players who were better at maths than he was. He also notes a lasting split among players between "needs more idle" and "needs more active".
+- **A good game first.** The game has in-app purchases, but he says its purpose "has always been to make a good game, not to make money." His advice to new developers is to build the game you'd like to play, and to try something unique.
+
+I couldn't find a video talk by him. The interview is the main first-hand source.
+
+## The core systems of the genre
+
+Hevipelle built Antimatter Dimensions from four systems taken from other games. The genre has a few dozen recurring systems. Deep games combine perhaps five to ten of them and push one or two further than anyone had before. Three models give the vocabulary first; a catalogue of the systems follows.
+
+### Three models
+
+**Where a game sits: the CHI 2018 taxonomy.** Alharthi et al. coded 66 games. A game counts as idle only if all five hold: most play happens in the background; waiting is playing; the player can set it aside with little or no penalty; one save is often played for a year or more; and there is no game over. Incremental games are idle games in which you choose what to generate, wait, then spend to automate generation. The paper names four kinds:
+
+- **Micromanagement** (Kittens Game, CivClicker): many resources forming an internal economy, slow progress, many ways to advance, usually a New Game+ reset.
+- **Single-resource** (Cookie Clicker, Clicker Heroes): one currency, frequent interaction, fast progress.
+- **Derivative:** generators that build generators.
+- **Multiplayer:** a resource pool that several players build together.
+
+Across all four runs an interactivity spectrum: clicker, then minimalist, then zero-player (set up once, or played entirely by the game's AI). Most games don't sit at one point: different phases invite different levels of interaction. The paper's design implications:
+
+- **Rules that force idling.** Every action costs resources that are slow to earn and quick to spend, and costs rise. The longer the player is away, the more options they have on return.
+- **Waiting is rewarded, never punished.** Social games such as FarmVille use waiting as a penalty to sell skips; idle games don't put existing progress at risk.
+- **Experts interact less and plan more.** Play moves from tactics to strategy.
+- **Offload the plan.** Queues (Trimps) and tooltips showing real time to a goal (Kittens Game) save the player remembering plans between sessions.
+- **Pull players back without punishing absence.** Boss fights that need enough clicks in a time limit (Clicker Heroes) frame clicking as skill. Random events with a short window (Cookie Clicker's golden cookies, Kittens Game's astronomical events) give bonuses and no penalties: attention is welcome but not required.
+- **Unlocking as usability.** Trimps and Kittens Game have great depth but reveal features gradually, and always show what comes next and how to get it.
+
+**What a session looks like: the FDG 2019 loop.** Villareale et al. surveyed 11 popular idle games and found the same cycle in all of them, repeated dozens of times: active participation, then inactive progress, then a return reward. The patterns that support it:
+
+- **Inactive progress.** Timed actions (6 of the 11; FarmVille's crops take 15 minutes to several days). Auto-play the player directs, introduced over time, such as Realm Grinder's spell autocast; the authors note it also moves play from repetitive actions to strategy. System automation: the world keeps running, as in Swarm Simulator.
+- **Return rewards.** Highlighting what changed while you were away (all 11 games; Cookie Clicker's look turns gradually sinister). Time-sensitive content such as seasonal events. Halted progression: in A Dark Room materials pile up but the story waits for you, and in Clicker Heroes heroes left on auto-progress eventually stall on zones too hard for them.
+
+**When players come back: Eric Guan's clocks.** A 2025 practitioner essay. Engagement decays: a first session of 15 to 60 minutes, then hourly check-ins, then a few times a day, then weekly, and pacing should follow that decay. Give producers caps that fill at different rates (his example: 20 minutes, 5 hours and 2 days), so players optimise the clock that fits their schedule. How often a player checks in becomes their playstyle. He scales output by ×1.1 per level against cost ×1.15, and argues for multiplicative steps because people notice proportional changes (100 to 120) but not small absolute ones (100 to 101).
+
+### A catalogue of core systems
+
+**Growth engines**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Generators | Buy producers whose costs grow exponentially. Cookie Clicker, AdVenture Capitalist | The cost-versus-production seesaw (see above) |
+| Generator chains | Each tier produces the tier below. Derivative Clicker, Antimatter Dimensions, Swarm Simulator | Polynomial growth that balances itself |
+| Multipliers and milestones | Upgrades that multiply output, often at owned counts such as 25. AdVenture Capitalist | Pulls production back level with costs |
+| Resource networks | Currencies convert into each other and workers are assigned to jobs. Kittens Game, Swarm Simulator, A Dark Room | The puzzle is the flow, not the count; balancing gets harder as resources multiply |
+| Softcaps | Growth deliberately weakens past a threshold. NGU Idle, Antimatter Dimensions, many Modding Tree games | Stops a layer running away without a hard wall. Overuse is a community joke: one Modding Tree game is called Too Many Softcaps |
+
+**Resets and meta-progress**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Prestige | Trade the run for a permanent currency. Realm Grinder, AdVenture Capitalist | See Prestige and layering |
+| Stacked prestige | A reset of the reset. Clicker Heroes: Ascension pays hero souls, spent on Ancients; Transcendence, from zone 300, sacrifices those for ancient souls, spent on Outsiders. Antimatter Dimensions | Each layer reframes the one below |
+| Spend versus hold | A currency that boosts you while unspent and is consumed when spent. AdVenture Capitalist's angel investors (+2% profit each, sacrificed to buy angel upgrades), Swarm's mutagen | A real decision inside the meta layer |
+| Achievements that pay | Cookie Clicker: each achievement raises milk, which powers the kitten upgrades. Antimatter Dimensions | Collecting becomes part of the economy |
+| Research trees | A currency unlocks branches. Kittens Game's science, Antimatter Dimensions' time studies, Realm Grinder's research (from the 16th reincarnation) | Long-term planning and visible goals |
+| Persistent collections | Items that survive resets. Egg, Inc.'s artifacts, found by launching spaceships; Trimps' heirlooms | Progress that a prestige can't take away |
+
+**Choice**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Builds per run | A faction or class per run. Realm Grinder's factions; Idle Wizard's 12 base and 6 hybrid classes, each earning through different mechanics | Replayability and playstyle |
+| Challenges | Runs under handicaps, for rewards. Idle Wizard imposes a class or familiar; Trimps has over 50 through its Portal; Antimatter Dimensions pays in automation; Realm Grinder hides the requirements | Teach a mechanic, then reward mastery |
+| Time loops | A fixed-length loop in which you queue actions and keep skills between loops. Idle Loops, which a reviewer credits with a sub-genre of "move list" time loopers, Stuck in Time | The queue is the game: planning in its purest form |
+
+**Attention and absence**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Active play | Clicking or tapping, usually fading as the game goes on. Cookie Clicker, Clicker Heroes. Idle Wizard inverts it with an idle mode that rewards not clicking | The clicker end of the spectrum |
+| Boss timers | Defeat a boss in a time limit to advance. Clicker Heroes, every fifth zone | Active play framed as skill |
+| Random events | Short-window bonuses. Cookie Clicker's golden cookies, Kittens Game's astronomical events. Cookie Clicker's wrath cookies break the usual rule and can hurt | Attention welcome, not required |
+| Minigames | Self-contained side systems. Cookie Clicker's garden, stock market, pantheon and grimoire | Depth beside the main loop |
+| Time-sensitive content | Seasonal events, temporary boosts. Cookie Clicker's seasons, Egg, Inc.'s prestige boost events | A reason to return after a long absence |
+| Timed actions and caps | Actions that take real time, producers that stop when full. FarmVille's crops, Guan's clocks, Egg, Inc.'s offline cap | Sets the check-in rhythm |
+| Halted progression | Some progress waits for the player. A Dark Room's story, Clicker Heroes' auto-progress | A reason to return that doesn't punish absence |
+| Offline progress | See Time, absence and offline progress | |
+
+**Automation**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Earned automation | Autobuyers improved by challenges. Antimatter Dimensions | Automation as the reward |
+| Bought automation | AdVenture Capitalist's managers | What Pecorella calls a design error |
+| Automation with a cost | Realm Grinder's autocast halves mana regeneration and doesn't cast offline; later upgrades reduce the penalty and add priorities | Automating becomes a trade-off |
+| Programming | Antimatter Dimensions' Automator; Bitburner, scripted in JavaScript; The Farmer Was Replaced | Automation becomes the gameplay |
+| Queues | Trimps, Idle Loops | Offloads the plan to the game |
+
+**Presentation and structure**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Unfolding interface | Features appear as you progress. A Dark Room, Candy Box, Kittens Game, Trimps. A Dark Room tells its story through environmental cues rather than exposition, and its minimal look was a choice rather than a budget limit | Usability, mystery and story at once |
+| Changes of scale | Universal Paperclips | Story beats (see below) |
+| Maths as content | Exponential Idle, where the player performs changes of variables to speed growth and later works through mathematical theories such as the Basel problem | The subject itself becomes the mechanics |
+| Flavour layer | Antimatter Dimensions' news ticker; Cookie Clicker's news and its gradually sinister look | Humour and story without text-heavy interfaces |
+| Spatial progression | Zones and maps on top of the economy. Trimps (100 cells per zone, maps from zone 6), Clicker Heroes | A visible frontier |
+
+**Social**
+
+| System | How it works, with examples | What it does for the design |
+| --- | --- | --- |
+| Co-ops and shared pools | Egg, Inc.'s contracts: timed goals with eggs pooled across a co-op. The taxonomy's multiplayer games | Social obligation. The taxonomy warns that social games tend to punish waiting |
+| Community secrets | Realm Grinder's hidden challenge requirements, Candy Box, A Dark Room | The community becomes part of the game |
+
+### How Gradient maps onto them
+
+Gradient already uses generators (photocells), multipliers (amplifier, patch panel), active play (Fire), an unfolding interface, changes of scale as phases (lab, winter, spring), a research tree (the winter), offline progress and a flavour layer (newsreels). Two of its systems don't appear in the catalogue: probing, which spends currency on information rather than production, and automation earned as learning rules, where automation is the subject of the game, not just a convenience.
+
+Candidates from the catalogue that fit the theme, to weigh in the Act 2 design:
+
+- **Challenges**, in the Antimatter Dimensions mould: train under constraints (fewer units, noisier labels) and get paid in automation.
+- **Spend versus hold**: the Insight hold bonus, parked for the prestige after the ending.
+- **Achievements that pay**, already planned for humour.
+- **Timed actions or queues**: training runs or experiments that take real time and run while the player is away.
+- **Programming**: late on, the player writes the training loop, which suits a game about recursive self-improvement.
+- **Halted progression and highlighted change**: a reason to return that never punishes absence.
+
 ## Unfolding, pacing and story through mechanics
 
 Each shift in interface or scale is a story beat, and that is the real gap between deep incrementals and clones. A 2019 CHI PLAY study that interviewed six idle-game designers (Frank Lantz and Eric Fredricksen among them) found progression structured as acts, with mechanics layered to build rising action. The designers' advice:
@@ -142,6 +268,8 @@ AppMagic's revenue figures cover different timeframes, so they are not directly 
 7. **Design the interface for planning:** time-to-afford, projected prestige gain, queues.
 8. **Make absence meaningful but capped,** and decide early between solving offline progress exactly and simulating it.
 9. **Ship an ending**, even if optional content follows it.
+10. **Place each act on the interactivity spectrum on purpose**, from clicker to zero-player, and move between points as the game goes on.
+11. **Design the return:** show what changed while the player was away, and give at least one reason to come back that doesn't punish absence.
 
 ## Sources
 
@@ -149,13 +277,28 @@ AppMagic's revenue figures cover different timeframes, so they are not directly 
 - Pecorella, [Quest for Progress: The Math and Design of Idle Games](https://www.slideshare.net/slideshow/quest-for-progress-gdc-europe-2016/65405507) and [Idle Chatter](https://pt.slideshare.net/AnthonyPecorella/idle-chatter-gdc-2016-59734260) (GDC slides)
 - Alharthi et al., [Playing to Wait: A Taxonomy of Idle Games](https://par.nsf.gov/servlets/purl/10061230) (CHI 2018)
 - ["It Started as a Joke": On the Design of Idle Games](https://par.nsf.gov/servlets/purl/10174274) (CHI PLAY 2019)
+- Villareale et al., [Enhancing Social Exergames through Idle Game Design](https://doi.org/10.1145/3337722.3341827) (FDG 2019)
+- Eric Guan, [Idle Game Design Principles](https://ericguan.substack.com/p/idle-game-design-principles) (2025)
 - Sonia Fizek, [Interpassivity and the Joy of Delegated Play in Idle Games](https://rke.abertay.ac.uk/en/publications/interpassivity-and-the-joy-of-delegated-play-in-idle-games/) and [Playing at a Distance](https://directory.doabooks.org/handle/20.500.12854/93891) (MIT Press, 2022)
 - [Idle Games: A Cozy Genre Turned Exploitative](https://czasopisma.uni.lodz.pl/Replay/article/view/23588) (Replay journal)
 - Aaron A. Reed, [2017: Universal Paperclips](https://if50.substack.com/p/2017-universal-paperclips) (50 Years of Text Games)
 - [Universal Paperclips](https://en.wikipedia.org/wiki/Universal_Paperclips) (Wikipedia); [GamesBeat interview with Frank Lantz](https://gamesbeat.com/this-clicker-game-lets-you-take-over-the-world-with-paper-clips/)
 - [Realm Grinder beginner's guide](https://www.pcgamer.com/au/realm-grinder-guide) (PC Gamer); [Realm Grinder Wiki](https://realm-grinder.fandom.com/wiki/Realm_Grinder_Wiki)
+- [Interview with Hevipelle, creator of Antimatter Dimensions](https://www.incrementaldb.com/community/interview/31) (Incremental DB)
 - [Antimatter Dimensions how-to](https://raw.githack.com/aarextiaokhiao/ivark.github.io/master/howto.html); [Antimatter Dimensions Wiki: Celestials](https://antimatter-dimensions.fandom.com/wiki/Celestials); [TV Tropes: Antimatter Dimensions](https://tvtropes.org/pmwiki/pmwiki.php/VideoGame/AntimatterDimensions)
 - [Swarm Simulator review](https://jayisgames.com/review/swarm-simulator.php) (JayIsGames); [TouchArcade thread](https://toucharcade.com/community/threads/317986); [r/swarmsim mutagen guide](https://axebps-redlib.hf.space/r/swarmsim)
+- [Clicker Heroes](https://en.wikipedia.org/wiki/Clicker_Heroes) (Wikipedia); [Clicker Heroes transcendence guide](https://www.gameskinny.com/tips/clicker-heroes-transcendence-guide/) (GameSkinny)
+- [Trimps](https://store.steampowered.com/app/1877960/Trimps) (Steam); [Trimps review](https://games.jayisgames.com/review/trimps.php) (JayIsGames)
+- [Idle Wizard Wiki](https://idlewizard.wiki.gg/wiki/Idle_Wizard_Wiki) and [Basic Mechanics](https://idlewizard.wiki.gg/wiki/Basic_Mechanics)
+- [Kittens Game](https://store.steampowered.com/app/1097410/Kittens_Game/) (Steam)
+- [Cookie Clicker Wiki: Achievements](https://cookieclicker.wiki.gg/wiki/Achievement); [Cookie Clicker](https://en.wikipedia.org/wiki/Cookie_Clicker) (Wikipedia)
+- [AdVenture Capitalist Wiki: Angel Upgrades](https://adventure-capitalist.fandom.com/wiki/Angel_Upgrades); [AdVenture Capitalist basic guide](https://gameplay.tips/guides/adventure-capitalist-basic-guide-angels-events-suits-badges.html)
+- [Egg, Inc. Wiki: Contracts](https://egg-inc.fandom.com/wiki/Contracts?oldid=9822); [Egg, Inc.](https://en.wikipedia.org/wiki/Egg,_Inc.) (Wikipedia)
+- [Bitburner is an idle game about hacking that teaches real JavaScript](https://pcgamer.com/uk/bitburner-is-an-idle-game-about-hacking-that-teaches-real-javascript) (PC Gamer)
+- [Idle Loops review](https://www.incrementaldb.com/community/review/4766) (Incremental DB)
+- [Exponential Idle](https://apps.apple.com/app/id1538487382) (App Store)
+- [TV Tropes: Too Many Softcaps](https://www.tvtropes.org/pmwiki/pmwiki.php/VideoGame/TooManySoftcaps)
+- [Interface Lessons from A Dark Room](https://informit.com/articles/article.aspx?p=2228802) (InformIT); [Shedding light: the making of A Dark Room](https://www.pocketgamer.biz/shedding-light-the-making-of-a-dark-room) (PocketGamer.biz)
 - [break\_infinity.js](https://patashu.github.io/break_infinity.js/index.html) and [break\_eternity.js](https://www.npmjs.com/package/break_eternity.js)
 - [The Modding Tree](https://tvtropes.org/pmwiki/pmwiki.php/MediaNotes/TheModdingTree) (TV Tropes)
 - AppMagic, [Idle Games in 2026: Home, Steam Home](https://appmagic.rocks/research/idle-steam-games-2026); [Idler games on Steam, measured](https://www.steampageanalyzer.com/niches/idler)
