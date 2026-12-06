@@ -71,6 +71,14 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--panel);font-size:14px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tools[hidden]{display:none}
+.dial{display:grid;gap:6px;padding:10px 12px;border-radius:10px;background:var(--panel)}
+.dial[hidden]{display:none}
+.dial label{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--mute)}
+.dial label b{color:var(--ink);font-size:20px}
+.dial input{width:100%;min-height:32px;accent-color:var(--ink)}
+.errw canvas{display:block;width:100%;height:48px;border-radius:6px;background:var(--scr)}
+.errw small{color:var(--mute);font-size:13px}
 </style>
 <main class="wrap">
 <section class="stage" aria-label="Neuron input field">
@@ -85,7 +93,12 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div><div class="mlab"><span id="acclab">Accuracy on this dataset</span><b class="num" id="acc">0%</b></div><div class="bar"><i id="accbar"></i><em id="cap"></em></div>
       <div id="stkw"><div class="mlab stk"><span>Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
   </div>
-  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="combs" class="tools combs" hidden><span>Output</span><button class="chip" data-c="and" aria-pressed="true">AND</button><button class="chip" data-c="or" aria-pressed="false">OR</button></span><span id="dss" class="tools"></span></div>
+  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="rules" class="tools combs" hidden><span>Rule</span><button class="chip" data-r="ptron" aria-pressed="true">Perceptron</button><button class="chip" data-r="lms" aria-pressed="false">Widrow–Hoff</button></span><span id="combs" class="tools combs" hidden><span>Output</span><button class="chip" data-c="and" aria-pressed="true">AND</button><button class="chip" data-c="or" aria-pressed="false">OR</button></span><span id="dss" class="tools"></span></div>
+  <div class="dial" id="dial" hidden>
+    <label for="eta"><span>Learning rate</span><b class="num" id="etav">0.03</b></label>
+    <input type="range" id="eta" min="-3.5" max="0.48" step="0.02" value="-1.52" aria-describedby="errlab">
+    <div class="errw"><canvas id="errcv" aria-label="The rule's squared error over the last 30 seconds"></canvas><small id="errlab">Squared error, last 30 s · too high and it swings, too low and it crawls</small></div>
+  </div>
 </section>
 
 <style>
@@ -110,6 +123,16 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .ins[hidden]{display:none}
 .wint{min-height:52px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:800;font-size:17px}
 .wint:disabled{background:var(--line);color:var(--mute);cursor:not-allowed}
+.hype{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-top:-6px}
+.hype[hidden],.review[hidden]{display:none}
+.hype b{font-size:28px;line-height:1;color:var(--red)}
+.hype span,.hype small{color:var(--mute);font-size:14px}
+.review{display:grid;gap:8px;border:2px solid var(--ink);border-radius:12px;padding:12px;background:var(--scr)}
+.review p{margin:0;font-size:15px}
+.review .bar.thin i{background:var(--ink)}
+.rvfoot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.rvfoot small{color:var(--mute);font-size:14px}
+.rvfoot .chip[hidden]{display:none}
 .log{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px;max-height:260px;overflow:auto}
 .log li{border-left:3px solid var(--line);padding-left:10px}
 .log li:first-child{border-color:var(--red)}
@@ -127,6 +150,13 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <circle id="lamp" cx="322" cy="60" r="20" fill="var(--line)" stroke="var(--ink)" stroke-width="2"/><text x="322" y="104" text-anchor="middle" class="m">output</text>
   </svg>
   <div class="sig"><span id="siglab">Signal</span><b class="num" id="sig">0</b><small id="rate">0 per second</small></div>
+  <div class="hype" id="hypew" hidden><span>Hype</span><b class="num" id="hype">0</b><small id="hypex">×1.0 signal</small></div>
+  <div class="review" id="review" hidden>
+    <h2>Navy review</h2>
+    <p id="rvtext"></p>
+    <div><div class="mlab"><span id="rvlab">Held</span><b class="num" id="rvheld">0 / 30 s</b></div><div class="bar thin"><i id="rvbar"></i></div></div>
+    <div class="rvfoot"><small id="rvdue"></small><button class="chip" id="rvgo"></button></div>
+  </div>
   <h2>Upgrades</h2>
   <div class="ups" id="ups"></div>
   <div class="ins" id="ins" hidden>
@@ -160,9 +190,9 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <button class="chip" data-sp="1" aria-pressed="true">1×</button><button class="chip" data-sp="5" aria-pressed="false">5×</button><button class="chip" data-sp="20" aria-pressed="false">20×</button>
   <label class="jump">Jump to <select id="jump"><option value="">choose a stage</option>
     <option value="and">AND</option><option value="or">OR</option><option value="nand">NAND</option><option value="cloud">Cloud</option><option value="gap">Narrow gap</option><option value="drift">Drift</option>
-    <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="demo">Navy demonstration</option><option value="after">After the demonstration</option>
+    <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="rival">The rival rule (Act 1, ch. 2)</option><option value="promise">The promise (Act 1, ch. 3)</option><option value="demo">Navy demonstration</option><option value="after">After the demonstration</option>
     <option value="winter">The winter: XOR by hand</option><option value="island">Island</option><option value="ell">L</option><option value="backprop">Ready for backprop</option></select></label>
-  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addins">Insight +100</button>
+  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addhype">Hype +5</button><button class="chip" id="addins">Insight +100</button>
   <button class="chip" id="wipe">Wipe save</button>
   <span id="saved"></span>
 </footer>

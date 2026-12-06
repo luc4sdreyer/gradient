@@ -170,7 +170,7 @@ The biggest issue is structural: the prototype still treats the AI Winter as a p
 
 - **The winter is a reset in the prototype.** In the new arc it is a phase change into Act 2: no reset, Insight becomes a research currency, and the perks (Hebb remembered and so on) move to the prestige after the ending.
 - **The Hidden layer end card closes the prototype.** In the new arc the hidden layer is the winter's payoff: XOR solved on screen at the start of Act 2.
-- **Acts 0 and 1 last about 40 minutes for the bot** (perhaps an hour for a new player). The arc budgets about 1 hour 45 for them; Act 1 (perceptron to demonstration) is still only about 10 minutes and needs content, not just prices.
+- **Acts 0 and 1 last about 1 hour 15 for the bot** (1 hour 25 for its novice profile). The arc budgets about 1 hour 45 for them. Act 1 now has its content (docs/act-1-design.md: Navy reviews, Hype, the Widrow–Hoff rule) and lasts about 43 minutes for both profiles; Act 0 is the part still short of its budget.
 
 **Smaller issues:**
 
@@ -189,7 +189,7 @@ Set up the repository and tests first, then bring the prototype in line with the
 1. **Set up the repository.** Put index.html in. Consider moving the CORE block into its own ES module that both the page and Node import, rather than splitting the file on comment markers. Keep it build-free unless a build step clearly earns its place.
 2. **Port the test tools.** Turn sim4.js into a repeatable pacing report and the two Playwright scripts into checks that run on every change. Use pnpm (see Working preferences).
 3. **Rework the winter.** Make it a phase change instead of a prestige reset: no reset, Insight as Act 2's research currency, the perks parked for the post-ending prestige. Follow the Act 2 design's opening section.
-4. **Expand Acts 0 and 1 towards 1 hour 45.** This needs a short design pass first. Candidates from the Act 2 design: three-input gates and a majority function in Act 0, and the Widrow–Hoff (LMS) rule and early contracts in Act 1. Give the Hebb-to-perceptron stretch a decision.
+4. **Expand Acts 0 and 1 towards 1 hour 45.** Act 1 is built (docs/act-1-design.md); Act 0 remains. This needs a short design pass first. Candidates from the Act 2 design: three-input gates and a majority function in Act 0, and the Widrow–Hoff (LMS) rule and early contracts in Act 1. Give the Hebb-to-perceptron stretch a decision.
 5. **Prototype Act 2's winter and Spring chapter** (problems 1 to 5): network canvas, real backprop, test set, learning-rate dial, elegance bonus. This is the Act 2 design's recommended next prototype.
 6. **Measure real players.** Ask Lucas for playtest timings and calibrate the bot's think times against them before tuning further.
 

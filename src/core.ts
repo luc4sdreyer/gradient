@@ -5,7 +5,9 @@
 
    The game runs in phases, Paperclips-style: nothing resets, each phase changes the rules.
    - lab: Acts 0 and 1. You are the learning rule, then Hebb and the perceptron take over.
-     Ends with the Navy demonstration, which drains signal and closes Act 1.
+     In Act 1 the Navy reviews your progress and Hype climbs with every claim; the Widrow–Hoff
+     rule and its learning-rate dial handle data no line can separate. Ends with the Navy
+     demonstration, which drains signal and Hype and closes Act 1.
    - winter: 1969–1986. The machines are gone. You wire hidden layers by hand, and correct
      samples earn Insight, which buys the research that leads to backpropagation.
    - spring: 1986. Backprop trains the hidden layer itself. Act 2 starts here. */
@@ -24,18 +26,23 @@ export type Phase = 'lab' | 'winter' | 'spring';
 export type LadderId = 'and' | 'or' | 'nand' | 'cloud' | 'gap' | 'drift';
 /** the problems of the winter, solved with hand-wired hidden layers */
 export type WinterId = 'xor' | 'island' | 'ell';
-export type DatasetId = LadderId | 'noisy' | WinterId;
+/** Act 1's overlapping data, where the Widrow–Hoff rule beats the perceptron */
+export type OverlapId = 'noisy' | 'hydro' | 'radar';
+export type DatasetId = LadderId | OverlapId | WinterId;
 export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
 export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
 export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel';
 export type LevelId = 'cell' | 'gain' | 'patch';
-export type OnceId = ProblemUpgradeId | WinterProblemId | ResearchId | 'hebb' | 'ptron' | 'noisy' | 'xor';
+/** Act 1's press upgrades, in the order they go on sale */
+export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
+export type OnceId = ProblemUpgradeId | WinterProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
-/** 0: you are the learning rule; 1: Hebbian; 2: perceptron */
-export type Rule = 0 | 1 | 2;
+/** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
+export type Rule = 0 | 1 | 2 | 3;
 /** how a hand-wired output unit combines its hidden units: red where all of them say red, or any */
 export type Combiner = 'and' | 'or';
-export type TickEvent = 'solved' | 'beat1' | 'beat2' | 'beat3' | 'wall' | 'thaw';
+/** `beat:<id>` is a story beat of the Navy demonstration; review events are Act 1's Navy reviews */
+export type TickEvent = 'solved' | `beat:${string}` | 'wall' | 'thaw' | 'opened' | 'passed' | 'missed';
 
 export interface Dataset {
   name: string;
@@ -79,12 +86,40 @@ export type Upgrade = RepeatUpgrade | OnceUpgrade;
 
 /** the Navy demonstration while it plays */
 export interface Scene {
-  /** seconds since it started */
+  /** seconds since it started, and how long it lasts: longer the more was promised */
   t: number;
-  /** signal when it started: the drain schedule runs from here to zero */
+  len: number;
+  /** signal and Hype when it started: both drain from here to zero */
   start: number;
-  /** story beats shown so far, 0–3 */
+  hype: number;
+  /** the story beats, in order, and how many have been shown */
+  beats: string[];
   beat: number;
+}
+
+/** a Navy review: hold an accuracy on one dataset for a while, before a deadline */
+export interface ReviewSpec {
+  ds: DatasetId;
+  /** accuracy to hold; on overlapping data each Hype point raises it, up to `cap` */
+  target: number;
+  cap?: number;
+  /** seconds to hold it, before Hype stretches it, and the deadline in game seconds */
+  hold: number;
+  time: number;
+  /** signal paid on passing, before the Hype multiplier, and Hype gained */
+  pay: number;
+  hype: number;
+  /** opens once this holds (and every earlier review is passed) */
+  req?: (s: State) => boolean;
+}
+/** the review that is open: its target and hold are fixed when it opens */
+export interface Review {
+  i: number;
+  target: number;
+  need: number;
+  /** seconds since it opened, and seconds held so far */
+  t: number;
+  held: number;
 }
 
 /** A network with one hidden layer. Each hidden unit is a line, in the same form as Act 0's.
@@ -102,7 +137,7 @@ export interface Net {
 }
 
 export interface State {
-  v: 6;
+  v: 7;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -120,6 +155,16 @@ export interface State {
   streak: number;
   /** the single unit's line, in the lab */
   w: Weights;
+  /** Act 1: the Widrow–Hoff rule is switched on (once bought), its learning rate, and a moving
+      average of its squared error */
+  lms: boolean;
+  eta: number;
+  err: number;
+  /** Act 1: how much has been promised; multiplies signal and raises review targets */
+  hype: number;
+  /** Act 1: the open Navy review, and how many have been passed */
+  review: Review | null;
+  reviews: number;
   /** the networks of the winter and spring, one per problem */
   nets: Partial<Record<WinterId, Net>>;
   ds: DatasetId;
@@ -165,6 +210,8 @@ export const DS: Record<DatasetId, Dataset> = {
   gap: { name: 'Narrow gap', val: 2.8, need: 80, hidden: true, brief: 'Labels hidden, and the gap between the classes is barely wider than the line. Probe the points nearest your line: that is where you are least sure.' },
   drift: { name: 'Drift', val: 3.5, need: 25, hidden: true, brief: 'The true boundary keeps turning, so what you learn goes stale: revealed labels fade after 15 s. Keep sampling and keep the line on it.' },
   noisy: { name: 'Noisy blobs', val: 12, brief: 'Overlapping clusters. No line gets them all, so the perceptron never settles.' },
+  hydro: { name: 'Hydrophone contacts', val: 18, brief: 'Underwater contacts, heavily overlapping, and they move. A slow learning rate falls behind them; a fast one chases the noise.' },
+  radar: { name: 'Radar clutter', val: 45, brief: 'Heavy overlap, and a few stray echoes far inside the other class. Every echo yanks a fast learner off course: keep the learning rate low.' },
   xor: { name: 'XOR', val: 40, brief: 'Matching corners are red, opposite corners blue. No straight line can beat 75%.' },
   island: { name: 'Island', val: 0, brief: '' },
   ell: { name: 'L', val: 0, brief: '' },
@@ -188,7 +235,7 @@ function corners(r: () => number, lab: (sx: number, sy: number) => Label): Point
   return P;
 }
 
-const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, xor: 37, island: 41, ell: 43 };
+const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, hydro: 31, radar: 47, xor: 37, island: 41, ell: 43 };
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** the island: a triangle with inradius ISLAND.r around ISLAND.c; the L: two half-planes joined */
@@ -214,6 +261,17 @@ function makeData(id: DatasetId): Point[] {
       t = P.length % 2 ? 1 : -1;
       x = t * 0.36 + gauss(r) * 0.3;
       y = -t * 0.3 + gauss(r) * 0.3;
+    } else if (id === 'hydro') {
+      // drawn in the contacts' own frame, inside the unit circle so they stay on the plot as it turns
+      t = P.length % 2 ? 1 : -1;
+      x = t * 0.47 + gauss(r) * 0.45;
+      y = gauss(r) * 0.45;
+      if (Math.hypot(x, y) > 0.95) continue;
+    } else if (id === 'radar') {
+      t = P.length % 2 ? 1 : -1;
+      // the first few are stray echoes, deep inside the other class's side
+      if (P.length < 8) [x, y] = [-t * (0.55 + r() * 0.3), t * (0.5 + r() * 0.35)];
+      else [x, y] = [t * 0.36 + gauss(r) * 0.5, -t * 0.3 + gauss(r) * 0.5];
     } else if (id === 'xor') {
       const q = P.length % 4, sx = q & 1 ? 1 : -1, sy = q & 2 ? 1 : -1;
       x = sx * 0.5 + gauss(r) * 0.17;
@@ -261,11 +319,22 @@ export const driftW = (s: State): Weights => {
   const a = 0.4 + (s.t * 2 * Math.PI) / 240;
   return [Math.cos(a), Math.sin(a), 0];
 };
-/** relabels Drift's points for the current game time; a no-op on other datasets */
+/** the hydrophone contacts sweep back and forth, ±34° every 3 minutes of game time */
+export const hydroAngle = (t: number): number => 0.6 * Math.sin((t * 2 * Math.PI) / 180);
+const HYDRO_FRAME = DATA.hydro.map(p => ({ ...p }));
+/** moves the data that changes with game time: relabels Drift, turns the hydrophone contacts */
 export function sync(s: State): void {
-  if (s.ds !== 'drift') return;
-  const w = driftW(s);
-  for (const p of DATA.drift) p.t = w[0] * p.x + w[1] * p.y >= 0 ? 1 : -1;
+  if (s.ds === 'drift') {
+    const w = driftW(s);
+    for (const p of DATA.drift) p.t = w[0] * p.x + w[1] * p.y >= 0 ? 1 : -1;
+  } else if (s.ds === 'hydro') {
+    const a = hydroAngle(s.t), c = Math.cos(a), n = Math.sin(a);
+    DATA.hydro.forEach((p, i) => {
+      const f = HYDRO_FRAME[i]!;
+      p.x = f.x * c - f.y * n;
+      p.y = f.x * n + f.y * c;
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -276,6 +345,18 @@ const prob = (k: Exclude<LadderId, 'and'>, base: number, prev: LadderId): OnceUp
   phase: 'lab', cur: 'signal', req: s => !!s.solved[prev],
 });
 const lab = { phase: 'lab', cur: 'signal' } as const;
+/** id, name, Hype, price */
+export const PRESS: [PressId, string, number, number][] = [
+  ['pr_open', 'Lab open day', 1, 2e6],
+  ['pr_conf', 'Press conference', 2, 3e6],
+  ['pr_journal', 'Technical journal article', 2, 4.5e6],
+  ['pr_wire', 'Newspaper syndication', 3, 6.5e6],
+  ['pr_nyt', 'The New York Times', 5, 9e6],
+  ['pr_popsci', 'Popular science feature', 3, 1.5e7],
+  ['pr_book', 'Book: Principles of Neurodynamics', 4, 2.5e7],
+  ['pr_congress', 'Congressional briefing', 5, 4e7],
+];
+export const pressBought = (s: State): PressId[] => PRESS.map(p => p[0]).filter(id => s.has[id]);
 const cold = { phase: 'winter', cur: 'insight' } as const;
 /* Act 0 prices are set so each problem takes a new player about 5 minutes (`pnpm pace --novice`):
    the first photocell costs about 300 Fires on AND and barely helps, so the opening is clicking
@@ -287,8 +368,17 @@ export const UP: Upgrade[] = [
   { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 4e4, once: true, ...lab, req: s => !!s.solved.drift },
   { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 5e4, once: true, ...lab, req: s => !!s.has.hebb },
   { id: 'patch', name: 'Patch panel', desc: 'Photocells fire ×1.6 faster.', base: 3e4, rate: 4, ...lab, req: s => !!s.has.ptron },
-  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 8e4, once: true, ...lab, req: s => !!s.has.ptron },
-  { id: 'xor', name: 'The Navy demonstration', desc: 'Free. Rosenblatt has promised the Navy his machine can learn XOR. A scene: you can only watch.', ds: 'xor', base: 0, once: true, ...lab, req: s => !!s.has.noisy },
+  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 1.6e5, once: true, ...lab, req: s => !!s.has.ptron },
+  // Act 1, chapter 2: the rival rule
+  { id: 'lms', name: 'Widrow–Hoff rule (1960)', desc: 'Learns from how wrong it was, not only whether. Settles where no line is perfect. Comes with a learning-rate dial.', base: 7.5e5, once: true, ...lab, req: s => s.reviews >= 2 },
+  { id: 'hydro', name: 'Dataset: Hydrophone contacts', desc: 'Pays ×18. Heavy overlap, and the contacts move.', ds: 'hydro', base: 1.75e6, once: true, ...lab, req: s => !!s.has.lms },
+  { id: 'radar', name: 'Dataset: Radar clutter', desc: 'Pays ×45. Heavier overlap, with stray echoes.', ds: 'radar', base: 4.8e6, once: true, ...lab, req: s => s.reviews >= 4 },
+  // Act 1, chapter 3: the promise. Each press upgrade buys Hype, and the last opens the final review
+  ...PRESS.map(([id, name, hype, base], i): OnceUpgrade => ({
+    id, name, desc: `+${hype} Hype.`, base, once: true, ...lab,
+    req: s => s.reviews >= 5 && (i === 0 || !!s.has[PRESS[i - 1]![0]]),
+  })),
+  { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab, req: s => !!s.has.pr_congress },
   // the winter: problems and the research chain to backpropagation, paid in Insight
   { id: 'p_island', name: 'Problem: Island', desc: `Three units, one closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'p_ell', name: 'Problem: L', desc: `Two units joined the other way. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
@@ -302,8 +392,21 @@ export const K = {
   FADE: 15,
   /** a probe costs this many times the dataset's value */
   PROBE: 4,
-  /** the Navy demonstration lasts this many seconds */
-  SCENE: 40,
+  /** the Navy demonstration lasts SCENE seconds, plus SCENE_PER for each press upgrade bought */
+  SCENE: 20,
+  SCENE_PER: 5,
+  /** Widrow–Hoff: the learning-rate dial's range and default, the error average's weight per
+      sample, and a bound on the weights so a runaway rate cannot overflow */
+  ETA_MIN: 3e-4,
+  ETA_MAX: 3,
+  ETA: 0.03,
+  ERR: 0.02,
+  WMAX: 25,
+  /** Hype: signal is multiplied by 1 + Hype/HYPE; each point raises overlap review targets by
+      HYPE_TARGET and every review's hold time by HYPE_HOLD of itself */
+  HYPE: 10,
+  HYPE_TARGET: 0.002,
+  HYPE_HOLD: 0.03,
   /** signal (lab) or Insight (winter) multiplier per solved problem */
   PROOF: 1.1,
   /** a mistake costs this many times a correct answer */
@@ -323,22 +426,57 @@ export const K = {
 };
 K.EVEN = K.LOSS / (1 + K.LOSS);
 
+/* Act 1's Navy reviews, in order. They alternate between clean data, where only the perceptron
+   reaches 100%, and overlapping data, where Widrow–Hoff with a well-set dial is needed. The last
+   four open as the press upgrades are bought, so the proof gets harder as the claims grow. */
+const pressN = (n: number) => (s: State) => pressBought(s).length >= n;
+export const REVIEWS: ReviewSpec[] = [
+  { ds: 'gap', target: 1, hold: 30, time: 300, pay: 4.5e4, hype: 1 },
+  { ds: 'noisy', target: 0.88, hold: 60, time: 360, pay: 1.2e5, hype: 1, req: s => !!s.has.noisy },
+  { ds: 'hydro', target: 0.84, cap: 0.86, hold: 60, time: 420, pay: 3.6e5, hype: 1, req: s => !!s.has.hydro },
+  { ds: 'cloud', target: 1, hold: 45, time: 360, pay: 4.5e5, hype: 1 },
+  { ds: 'radar', target: 0.74, cap: 0.755, hold: 60, time: 420, pay: 9e5, hype: 1, req: s => !!s.has.radar },
+  { ds: 'noisy', target: 0.93, cap: 0.945, hold: 60, time: 420, pay: 9e5, hype: 1, req: pressN(1) },
+  { ds: 'gap', target: 1, hold: 60, time: 420, pay: 1.5e6, hype: 1, req: pressN(3) },
+  { ds: 'hydro', target: 0.85, cap: 0.865, hold: 75, time: 480, pay: 2.4e6, hype: 1, req: pressN(5) },
+  { ds: 'radar', target: 0.745, cap: 0.76, hold: 75, time: 480, pay: 3.6e6, hype: 1, req: pressN(7) },
+];
+/** the next review, if every earlier one is passed and it is ready to open */
+const nextReview = (s: State): ReviewSpec | null => {
+  const r = REVIEWS[s.reviews];
+  return r && s.has.ptron && s.phase === 'lab' && !s.scene && (!r.req || r.req(s)) ? r : null;
+};
+/** a review's target and hold time, set by the Hype at the moment it opens */
+export function openReview(s: State, i: number): Review {
+  const r = REVIEWS[i]!, target = r.target < 1 ? Math.min(r.cap ?? r.target, r.target + K.HYPE_TARGET * s.hype) : 1;
+  return { i, target, need: r.hold * (1 + K.HYPE_HOLD * s.hype), t: 0, held: 0 };
+}
+
 // ---------------------------------------------------------------------------------------------
 // State
 
 export const fresh = (): State => ({
-  v: 6, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
-  streak: 0, w: [1, 0.3, 0], nets: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
+  v: 7, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
+  streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
+  nets: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, last: 0, log: [],
 });
 
-export const rule = (s: State): Rule => (s.has.ptron ? 2 : s.has.hebb ? 1 : 0);
+export const rule = (s: State): Rule => (s.has.lms && s.lms ? 3 : s.has.ptron ? 2 : s.has.hebb ? 1 : 0);
+/** switches between the perceptron and Widrow–Hoff, once both are owned */
+export function setRule(s: State, lms: boolean): void {
+  if (s.has.lms) s.lms = lms;
+}
+export function setEta(s: State, eta: number): void {
+  s.eta = Math.max(K.ETA_MIN, Math.min(K.ETA_MAX, eta));
+}
+export const hypeMult = (s: State): number => 1 + s.hype / K.HYPE;
 export const act = (s: State): number => (s.phase !== 'lab' ? 2 : s.has.ptron ? 1 : 0);
 /** the datasets the player can choose */
 export const avail = (s: State): DatasetId[] => {
   if (s.phase !== 'lab') return WINTER_LADDER.filter(k => k === 'xor' || s.has[`p_${k as Exclude<WinterId, 'xor'>}`]);
   return LADDER.filter(k => k === 'and' || s.has[`p_${k as Exclude<LadderId, 'and'>}`])
-    .concat((['noisy', 'xor'] as const).filter(d => s.has[d]));
+    .concat((['noisy', 'hydro', 'radar', 'xor'] as const).filter(d => s.has[d]));
 };
 export const cost = (s: State, u: Upgrade): number => (u.once ? u.base : u.base * u.rate ** s.lv[u.id]);
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
@@ -433,7 +571,7 @@ export const winterProofs = (s: State): number => WINTER_LADDER.filter(k => s.so
 export const value = (s: State): number => {
   if (s.phase !== 'lab') return isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) : 0;
   const g = margin(s);
-  return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1);
+  return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
 };
 /** photocell samples per second: the photocells stop when the lab closes */
 export const rate = (s: State): number => (s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : 0);
@@ -451,6 +589,13 @@ export function learn(s: State, p: Point): void {
     w[0] += e * p.t * p.x;
     w[1] += e * p.t * p.y;
     w[2] += e * p.t;
+  } else if (r === 3) {
+    // Widrow–Hoff (LMS): move by the learning rate times how wrong the weighted sum was
+    const e = p.t - (w[0] * p.x + w[1] * p.y + w[2]), k = s.eta * e, m = K.WMAX;
+    w[0] = Math.max(-m, Math.min(m, w[0] + k * p.x));
+    w[1] = Math.max(-m, Math.min(m, w[1] + k * p.y));
+    w[2] = Math.max(-m, Math.min(m, w[2] + k));
+    s.err += K.ERR * (Math.min(e * e, 1e4) - s.err);
   }
 }
 
@@ -553,10 +698,21 @@ export function buy(s: State, id: UpgradeId): boolean {
   if (u.once) {
     s.has[u.id] = true;
     if (u.ds) choose(s, u.ds);
-    if (u.id === 'xor') s.scene = { t: 0, start: s.signal, beat: 0 };
+    if (u.id === 'xor') startScene(s);
+    const press = PRESS.find(pr => pr[0] === u.id);
+    if (press) s.hype += press[2];
     if (u.id === 'r_rumel') thaw(s);
   } else s.lv[u.id]++;
   return true;
+}
+/** the Navy demonstration: as long and as public as the promise was loud */
+function startScene(s: State): void {
+  const press = pressBought(s);
+  s.review = null;
+  s.scene = {
+    t: 0, len: K.SCENE + K.SCENE_PER * press.length, start: s.signal, hype: s.hype,
+    beats: ['swing', ...(press.length ? press : ['papers']), 'minsky'], beat: 0,
+  };
 }
 /** the hand-wired network's units, for the player to move */
 export function setUnit(s: State, i: number, w: Weights): void {
@@ -597,17 +753,51 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
   s.carry -= n;
   fire(s, n, rnd);
   if (checkSolve(s)) ev.push('solved');
-  /* the Navy demonstration: signal falls on a fixed 40 s schedule (photocell losses can only make it fall faster), with story beats along the way */
+  /* Navy reviews: one open at a time. Time at or above the target fills the hold, time below
+     drains it, and time on other datasets pauses it. A missed deadline costs Hype, never signal,
+     and the same review starts again. */
+  if (!s.review) {
+    const r = nextReview(s);
+    if (r) {
+      s.review = openReview(s, s.reviews);
+      ev.push('opened');
+    }
+  }
+  const rv = s.review;
+  if (rv && s.phase === 'lab' && !s.scene) {
+    const spec = REVIEWS[rv.i]!;
+    rv.t += dt;
+    if (s.ds === spec.ds) rv.held = Math.max(0, rv.held + (accuracy(s) >= rv.target - 1e-9 ? dt : -dt));
+    if (rv.held >= rv.need) {
+      const pay = spec.pay * hypeMult(s);
+      s.signal += pay;
+      s.life += pay;
+      s.total += pay;
+      s.hype += spec.hype;
+      s.reviews++;
+      s.review = null;
+      ev.push('passed');
+    } else if (rv.t >= spec.time) {
+      s.hype = Math.max(0, s.hype - 1);
+      rv.t = rv.held = 0;
+      ev.push('missed');
+    }
+  }
+  /* the Navy demonstration: signal and Hype fall on a fixed schedule (photocell losses can only
+     make signal fall faster), with one story beat per claim along the way */
   const sc = s.scene;
   if (sc) {
     sc.t += dt;
-    s.signal = Math.min(s.signal, sc.start * Math.max(0, 1 - sc.t / K.SCENE));
-    while (sc.beat < 3 && sc.t >= ((sc.beat + 1) * K.SCENE) / 4) {
+    const left = Math.max(0, 1 - sc.t / sc.len);
+    s.signal = Math.min(s.signal, sc.start * left);
+    s.hype = sc.hype * left;
+    while (sc.beat < sc.beats.length && sc.t >= ((sc.beat + 1) * sc.len) / (sc.beats.length + 1)) {
+      ev.push(`beat:${sc.beats[sc.beat]!}`);
       sc.beat++;
-      ev.push(`beat${sc.beat}` as TickEvent);
     }
-    if (sc.t >= K.SCENE) {
+    if (sc.t >= sc.len) {
       s.signal = 0;
+      s.hype = 0;
       s.scene = null;
       s.wall = true;
       s.wallAt = s.t;
