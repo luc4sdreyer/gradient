@@ -5,11 +5,12 @@
    that point: The rival rule with Widrow–Hoff just bought, The promise with Review 5 just passed.
    The winter stages follow the bot's purchase order: it spends Insight as soon as it can, so each
    stage holds none, except the last, which holds exactly the price of backpropagation so you can
-   buy it and watch. */
+   buy it and watch. The spring stages start just after buying each problem, with XOR learned and
+   the earlier problems proved the way the bot proves them, and the bot's workstations and data. */
 import * as C from './core.ts';
-import type { DatasetId, ProblemUpgradeId, State } from './core.ts';
+import type { DatasetId, ProblemUpgradeId, SpringId, State } from './core.ts';
 
-export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptron', 'noisy', 'rival', 'promise', 'demo', 'after', 'winter', 'island', 'ell', 'backprop'] as const;
+export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptron', 'noisy', 'rival', 'promise', 'demo', 'after', 'winter', 'island', 'ell', 'backprop', 'spring', 'rings', 'moons', 'spiral', 'checker'] as const;
 export type Stage = (typeof ORDER)[number];
 type Levels = [cell: number, gain: number, patch: number];
 
@@ -68,5 +69,24 @@ export function jumpState(st: Stage, from: Carried): State {
     k.ds = 'xor';
     k.insight = C.UP.find(u => u.id === 'r_rumel')!.base;
   }
+  if (at('spring')) {
+    // backprop bought, and XOR learned on screen
+    C.buy(k, 'r_rumel');
+    const n = C.net(k)!;
+    while (C.accuracy(k) < C.K.LEARNED && n.epochs < 5000) C.trainEpoch(n, C.trainSet(k, 'xor'), k.lr);
+    k.thawed = true;
+    k.insight = 0;
+  }
+  /** each spring stage: the problems proved before it (units, as the bot proves them), and levels */
+  const SPRUNG: [Exclude<SpringId, 'xor'>, number, number, number][] = [['rings', 2, 0, 0], ['moons', 4, 2, 0], ['spiral', 3, 3, 1], ['checker', 12, 4, 2]];
+  SPRUNG.forEach(([d, units, ws, data], i) => {
+    if (!at(d)) return;
+    const prev = C.SPRING_LADDER[i]!;
+    k.proved[prev] = units;
+    k.has[`p_${d}`] = true;
+    if (d === 'spiral') k.has.r_deep = true;
+    Object.assign(k.lv, { ws, data });
+    k.ds = d;
+  });
   return k;
 }
