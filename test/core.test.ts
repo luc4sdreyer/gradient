@@ -31,6 +31,15 @@ const bestLineAccuracy = (P: readonly Point[]): number => {
 };
 
 describe('datasets', () => {
+  test('each new dataset pays more than the one before, both at their best (clean problems earn the margin bonus)', () => {
+    const order: DatasetId[] = [...C.LADDER, 'noisy', 'hydro', 'radar'];
+    const best = (d: DatasetId) => C.DS[d].val * (C.BEST[d] ? 1 + C.K.MARGIN : 1);
+    for (let i = 1; i < order.length; i++) {
+      const [a, b] = [order[i - 1]!, order[i]!];
+      assert.ok(best(b) > best(a), `${b} pays up to ×${best(b).toFixed(2)}, ${a} up to ×${best(a).toFixed(2)}`);
+    }
+  });
+
   test('are seeded: the same layout on every load', async () => {
     // a second, independent instance of the module
     const again: typeof C = await import(new URL('../src/core.ts?again', import.meta.url).href);

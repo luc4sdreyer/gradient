@@ -110,7 +110,7 @@ The prototype is one 452-line HTML file of vanilla JavaScript with no dependenci
 | NAND | ×1.7 | 30 | 1,300 | Hidden |
 | Cloud | ×2.2 | 50 | 3,500 | Hidden |
 | Narrow gap | ×2.8 | 80 | 10,000 | Hidden |
-| Drift | ×3.5 | 25 | 22,000 | Hidden, fading after 15 s |
+| Drift | ×4.5 | 25 | 22,000 | Hidden, fading after 15 s |
 | Noisy blobs | ×12 | none | 80,000 | Shown |
 | XOR (the Navy demonstration) | ×40 | none | free | Shown |
 

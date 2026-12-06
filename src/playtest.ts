@@ -13,7 +13,7 @@ export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptr
 export type Stage = (typeof ORDER)[number];
 type Levels = [cell: number, gain: number, patch: number];
 
-export const SNAP: Partial<Record<Stage, Levels>> = {or:[1,0,0],nand:[5,0,0],cloud:[15,1,0],gap:[26,1,0],drift:[35,2,0],hebb:[41,2,0],ptron:[43,3,0],noisy:[55,3,1],rival:[72,5,2],promise:[92,6,4],demo:[113,7,5],after:[113,7,5]};
+export const SNAP: Partial<Record<Stage, Levels>> = {or:[1,0,0],nand:[5,0,0],cloud:[15,1,0],gap:[26,1,0],drift:[35,2,0],hebb:[41,2,0],ptron:[43,3,0],noisy:[55,3,1],rival:[72,5,2],promise:[93,6,4],demo:[113,7,5],after:[113,7,5]};
 export const SIG: Partial<Record<Stage, number>> = { or: 160, nand: 450, cloud: 1300, gap: 3000, drift: 7000, hebb: 1.7e4, ptron: 4e4, noisy: 2e5, rival: 3e5, promise: 1e6, demo: 5e6 };
 
 /** the fields of the current state that a jump keeps */
@@ -48,7 +48,7 @@ export function jumpState(st: Stage, from: Carried): State {
     k.has.xor = true;
     k.wall = true;
     k.hype = 0;
-    k.t = k.wallAt = 80 * 60 + 1;
+    k.t = k.wallAt = 71 * 60 + 9;
     k.ds = 'xor';
   }
   if (at('winter')) C.enterWinter(k);

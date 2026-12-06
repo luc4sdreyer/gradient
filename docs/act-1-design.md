@@ -151,7 +151,7 @@ Each Hype point raises an overlap target by 0.2 points (up to the cap) and stret
 
 **Prices.** Noisy blobs 160K, Widrow–Hoff 750K, Hydrophone contacts 1.75M, Radar clutter 4.8M, press upgrades 2M to 40M.
 
-**Pacing (bot).** The perceptron arrives at 29:34 and the demonstration at 72:38, so Act 1 lasts 43 minutes: about 17 for chapter 1, 14 for chapter 2 and 12 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 45 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
+**Pacing (bot).** The perceptron arrives at 28:44 and the demonstration at 70:09, so Act 1 lasts 41 minutes: about 15 for chapter 1, 14 for chapter 2 and 12 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 44 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
 
 **Invented content.** The press upgrades' log lines and the demonstration's per-claim beats are written for the game. The dataset names are placeholders. The history in the sources below is still unchecked.
 

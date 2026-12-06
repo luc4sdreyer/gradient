@@ -208,7 +208,7 @@ export const DS: Record<DatasetId, Dataset> = {
   nand: { name: 'NAND', val: 1.7, need: 30, hidden: true, brief: 'NAND is AND with the answer inverted. Find the AND line, then Flip sides.' },
   cloud: { name: 'Cloud', val: 2.2, need: 50, hidden: true, brief: '140 samples, labels hidden. Fire or probe until you can see where the classes split. One wrong point breaks the streak.' },
   gap: { name: 'Narrow gap', val: 2.8, need: 80, hidden: true, brief: 'Labels hidden, and the gap between the classes is barely wider than the line. Probe the points nearest your line: that is where you are least sure.' },
-  drift: { name: 'Drift', val: 3.5, need: 25, hidden: true, brief: 'The true boundary keeps turning, so what you learn goes stale: revealed labels fade after 15 s. Keep sampling and keep the line on it.' },
+  drift: { name: 'Drift', val: 4.5, need: 25, hidden: true, brief: 'The true boundary keeps turning, so what you learn goes stale: revealed labels fade after 15 s. Keep sampling and keep the line on it.' },
   noisy: { name: 'Noisy blobs', val: 12, brief: 'Overlapping clusters. No line gets them all, so the perceptron never settles.' },
   hydro: { name: 'Hydrophone contacts', val: 18, brief: 'Underwater contacts, heavily overlapping, and they move. A slow learning rate falls behind them; a fast one chases the noise.' },
   radar: { name: 'Radar clutter', val: 45, brief: 'Heavy overlap, and a few stray echoes far inside the other class. Every echo yanks a fast learner off course: keep the learning rate low.' },
