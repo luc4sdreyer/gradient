@@ -4,9 +4,10 @@ An idle game about recursive self-improvement. It starts with a single threshold
 with you as its learning rule, and ends at a singularity, by which point the thing you were
 improving has replaced you. Working title.
 
-The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron and
-the Navy demonstration, then the AI Winter: no machines and no money, hidden layers wired by
-hand for Insight, and the research that ends with backpropagation learning XOR on screen.
+The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron, Navy
+reviews, Hype and the Widrow–Hoff rule, and the Navy demonstration; then the AI Winter: no
+machines and no money, hidden layers wired by hand for Insight, and the research that ends with
+backpropagation learning XOR on screen.
 
 ## Play
 

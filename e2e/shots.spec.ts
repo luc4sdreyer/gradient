@@ -21,13 +21,23 @@ const STATES: Record<string, Partial<State> | null> = {
   },
   c_xor: {
     life: 3e6, lv: { cell: 59, gain: 7, patch: 5 }, has: allBought, solved: ladderSolved,
-    ds: 'xor', w: [0.06, 0.05, 0.02], scene: { t: 22, start: 900000, beat: 2 }, signal: 400000,
+    ds: 'xor', w: [0.06, 0.05, 0.02], scene: { t: 22, len: 60, start: 900000, hype: 30, beats: ['swing', 'pr_nyt', 'minsky'], beat: 2 }, signal: 400000, hype: 19,
     log: ['XOR. Matching corners are red, opposite corners blue.'],
   },
   d_after: {
     signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3 }, has: allBought, solved: ladderSolved,
     ds: 'xor', w: [0.06, 0.05, 0.02], wall: true, log: ['Signal is gone, and confidence with it.'],
   },
+  c_act1: (() => {
+    // chapter 3 on Hydrophone contacts: Widrow–Hoff with the dial, a review half held, Hype rising
+    const s = jumpState('promise', { log: ['The New York Times: it will “walk, talk, see, write, reproduce itself and be conscious of its existence”.'], run: 1 });
+    Object.assign(s.has, { pr_open: true, pr_conf: true, pr_journal: true, pr_wire: true, pr_nyt: true });
+    Object.assign(s, { reviews: 7, hype: 20, eta: 0.01, ds: 'hydro', signal: 1.1e7 });
+    const r = C.rng(3);
+    for (let i = 0; i < 300; i++) C.tick(s, 0.1, r);
+    s.review!.held = s.review!.need * 0.45;
+    return s;
+  })(),
   e_winter: (() => {
     // XOR half wired: one line in place, the other still level
     const s = jumpState('winter', { log: ['Nobody knew how to train one, so you wire it by hand.'], run: 1 });

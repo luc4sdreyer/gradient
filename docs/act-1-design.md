@@ -116,6 +116,47 @@ The target is about 60 minutes from the perceptron to the demonstration for the 
 - **The demonstration scales with Hype:** longer, with one story line per press upgrade bought. Signal still ends at zero.
 - **Act 1's medium-overlap dataset is Hydrophone contacts,** leaving sonar to Act 2's ladder.
 
+## As built in the prototype
+
+The design above is in the prototype as written. Where building it needed a choice, this is what was chosen, and why.
+
+**The two rules.** Widrow–Hoff is rule 3: `w ← w + η (t − w·x) x`, with x = (x, y, 1). It comes with a switch between the two rules and a log-scale learning-rate dial from 0.0003 to 3, default 0.03. Above about 1 the rule diverges and its error curve hits the top of the chart. The weights are clamped at ±25, so a runaway rate can't overflow. The error curve is a moving average of the squared error, sampled every quarter second over the last 30 seconds.
+
+**The hydrophone contacts move.** Measured on the real datasets, the dial's plateau was wide: any rate from 0.001 to 0.03 did about equally well on static data, which is the "10-second toy" risk. Real adaptive filters, Widrow's own field, exist to track signals that change, so the contacts sweep ±34° every 3 minutes. Now a slow rate falls behind them and a fast one chases the noise. Radar clutter stays still, and its stray echoes punish a fast rate instead. The sweet spot moves between datasets as the design asked. Averages over 4 minutes at Act 1's sample rate (about 100 a second):
+
+| Data | Perceptron | Widrow–Hoff, η = 0.001 | 0.01 | 0.1 |
+| --- | --- | --- | --- | --- |
+| Noisy blobs | 92% | 94% | 96% | 95% |
+| Hydrophone contacts (×18) | 78% | 83% (falls behind) | 87% | 86% (swings to 66%) |
+| Radar clutter (×45) | 65% | 76% | 76% | 73% (swings to 50%) |
+| Cloud, Narrow gap | 100% | 98–99% | 98–99% | 95–98% |
+
+**Reviews.** Nine, alternating clean and overlapping data. Accuracy at or above the target fills the hold, accuracy below drains it, and time on other datasets pauses it. Each review pays signal times the Hype multiplier and +1 Hype.
+
+| # | Data | Target | Hold | Opens when |
+| --- | --- | --- | --- | --- |
+| 1 | Narrow gap | 100% | 30 s | the perceptron is bought |
+| 2 | Noisy blobs | 88% (the perceptron holds it) | 60 s | Noisy blobs is bought |
+| 3 | Hydrophone contacts | 84%, up to 86% | 60 s | the dataset is bought |
+| 4 | Cloud | 100% (switch back to the perceptron) | 45 s | review 3 is passed |
+| 5 | Radar clutter | 74%, up to 75.5% | 60 s | the dataset is bought |
+| 6 | Noisy blobs | 93%, up to 94.5% | 60 s | 1 press upgrade |
+| 7 | Narrow gap | 100% | 60 s | 3 press upgrades |
+| 8 | Hydrophone contacts | 85%, up to 86.5% | 75 s | 5 press upgrades |
+| 9 | Radar clutter | 74.5%, up to 76% | 75 s | 7 press upgrades |
+
+Each Hype point raises an overlap target by 0.2 points (up to the cap) and stretches every hold by 3%. Deadlines are 5 to 8 minutes. A miss costs 1 Hype and restarts the same review.
+
+**Hype** multiplies signal by 1 + Hype/10. Press upgrades go on sale one at a time after review 5, so their order is the table's. Once the briefing is bought and all nine reviews are passed, "The final review: XOR" goes on sale and starts the demonstration. The demonstration closes any open review and drains Hype along with signal.
+
+**The dataset chooser** shows only where you earn: Drift and the overlapping datasets. A review's clean dataset is reached with the review's Go to button. Act 0 has no chooser at all (decision log, round 8).
+
+**Prices.** Noisy blobs 160K, Widrow–Hoff 750K, Hydrophone contacts 1.75M, Radar clutter 4.8M, press upgrades 2M to 40M.
+
+**Pacing (bot).** The perceptron arrives at 27:51 and the demonstration at 71:14, so Act 1 lasts 43 minutes: about 15 for chapter 1, 15 for chapter 2 and 14 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 43 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
+
+**Invented content.** The press upgrades' log lines and the demonstration's per-claim beats are written for the game. The dataset names are placeholders. The history in the sources below is still unchecked.
+
 ## Sources
 
 Not checked against a source here, from general knowledge: ADALINE and the LMS rule (Widrow and Hoff, Stanford, 1960); the July 1958 Office of Naval Research press event and the New York Times article and its quote; Rosenblatt's 1958 paper in Psychological Review; Principles of Neurodynamics (1962). Confirm these before they appear in game text.

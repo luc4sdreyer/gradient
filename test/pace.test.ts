@@ -20,18 +20,20 @@ test('Jump to presets match the levels the bot had at each stage (`pnpm pace --s
   const at = {
     or: run.snap.p_or, nand: run.snap.p_nand, cloud: run.snap.p_cloud, gap: run.snap.p_gap,
     drift: run.snap.p_drift, hebb: run.snap.hebb, ptron: run.snap.ptron, noisy: run.snap.noisy,
-    demo: run.snap.xor, after: run.levels,
+    rival: run.snap.lms, promise: run.snap.pr_open, demo: run.snap.xor, after: run.levels,
   };
   assert.deepEqual(SNAP, Object.fromEntries(Object.entries(at).map(([k, v]) => [k, lv(v)])));
 });
 
 test('every Jump to stage lands on a dataset that is unlocked and playable', () => {
-  const from = { log: [], run: 1, perk: {}, insight: 0, total: 0 };
+  const from = { log: [], run: 1 };
   for (const st of ORDER) {
     const s = jumpState(st, from);
     assert.ok(C.avail(s).includes(s.ds), `${st}: ${s.ds} not available`);
     if (C.LADDER.includes(s.ds) && s.ds === st) assert.equal(s.solved[s.ds], undefined, `${st} should still be unsolved`);
     if (st === 'demo') assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')!), true, 'demonstration for sale');
+    if (st === 'rival') assert.equal(C.rule(s), 3, 'Widrow–Hoff on');
+    if (st === 'promise') assert.equal(C.visible(s, C.UP.find(u => u.id === 'pr_open')!), true, 'press for sale');
     if (st === 'after') assert.ok(s.wall && s.phase === 'lab');
     if (st === 'winter') assert.equal(s.phase, 'winter');
     if (st === 'backprop') assert.equal(C.buy(s, 'r_rumel'), true, 'backprop is affordable');

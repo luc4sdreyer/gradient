@@ -31,6 +31,15 @@ const bestLineAccuracy = (P: readonly Point[]): number => {
 };
 
 describe('datasets', () => {
+  test('each new dataset pays more than the one before, both at their best (clean problems earn the margin bonus)', () => {
+    const order: DatasetId[] = [...C.LADDER, 'noisy', 'hydro', 'radar'];
+    const best = (d: DatasetId) => C.DS[d].val * (C.BEST[d] ? 1 + C.K.MARGIN : 1);
+    for (let i = 1; i < order.length; i++) {
+      const [a, b] = [order[i - 1]!, order[i]!];
+      assert.ok(best(b) > best(a), `${b} pays up to ×${best(b).toFixed(2)}, ${a} up to ×${best(a).toFixed(2)}`);
+    }
+  });
+
   test('are seeded: the same layout on every load', async () => {
     // a second, independent instance of the module
     const again: typeof C = await import(new URL('../src/core.ts?again', import.meta.url).href);
@@ -223,15 +232,28 @@ describe('purchases', () => {
   });
 });
 
-describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
-  const atDemo = () => {
+describe('the Navy demonstration (round 4: a scene, not a trap; Act 1: as loud as the promise)', () => {
+  /** after the Congressional briefing, with the given press upgrades bought */
+  const atDemo = (press: readonly C.PressId[] = C.PRESS.map(p => p[0])) => {
     const s = withProblem('drift');
     Object.assign(s.solved, { drift: true });
-    Object.assign(s.has, { hebb: true, ptron: true, noisy: true });
-    s.signal = 400000;
+    Object.assign(s.has, { hebb: true, ptron: true, noisy: true, pr_congress: true });
+    for (const id of press) s.has[id] = true;
+    Object.assign(s, { signal: 400000, reviews: C.REVIEWS.length, hype: 30 });
     s.lv.cell = 40;
     return s;
   };
+
+  test('is the final review, for sale only after the Congressional briefing and every Navy review', () => {
+    const xor = C.UP.find(u => u.id === 'xor')!, s = atDemo();
+    assert.equal(C.visible(s, xor), true);
+    delete s.has.pr_congress;
+    assert.equal(C.visible(s, xor), false, 'needs the briefing');
+    s.has.pr_congress = true;
+    s.reviews = C.REVIEWS.length - 1;
+    assert.equal(C.visible(s, xor), false, 'needs review 9 passed');
+    assert.equal(C.buy(s, 'xor'), false);
+  });
 
   test('is free and starts a scene on XOR', () => {
     const s = atDemo();
@@ -241,21 +263,32 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
     assert.ok(s.scene);
   });
 
-  test('drains signal on a fixed 40 s schedule with beats at 10, 20 and 30 s, then unlocks the winter', () => {
-    const s = atDemo();
+  test('lasts 20 s plus 5 per press upgrade, with one beat quoting each claim, between the swing and Minsky', () => {
+    const s = atDemo(['pr_nyt', 'pr_congress']);
     C.buy(s, 'xor');
-    const start = s.scene!.start, r = rnd(), events: [string, number][] = [];
-    for (let i = 1; i <= 400; i++) {
+    assert.equal(s.scene!.len, C.K.SCENE + 2 * C.K.SCENE_PER);
+    const start = s.scene!.start, len = s.scene!.len, r = rnd(), events: [string, number][] = [];
+    for (let i = 1; s.scene; i++) {
       const ev = C.tick(s, 0.1, r);
-      events.push(...ev.map((e): [string, number] => [e, Math.round(s.t * 10) / 10]));
-      if (i === 200) assert.ok(s.signal <= start * 0.5 + 1e-6, 'half gone at 20 s');
+      events.push(...ev.filter(e => e.startsWith('beat') || e === 'wall').map((e): [string, number] => [e, Math.round(s.t * 10) / 10]));
+      if (i === len * 5) {
+        assert.ok(s.signal <= start * 0.5 + 1e-6, 'half the signal gone halfway');
+        assert.ok(Math.abs(s.hype - 15) < 0.2, 'half the Hype gone halfway');
+      }
     }
-    const at = Object.fromEntries(events);
-    assert.deepEqual(Object.keys(at), ['beat1', 'beat2', 'beat3', 'wall']);
-    assert.ok(Math.abs(at.beat1! - 10) < 0.15 && Math.abs(at.beat2! - 20) < 0.15 && Math.abs(at.beat3! - 30) < 0.15);
+    assert.deepEqual(events.map(e => e[0]), ['beat:swing', 'beat:pr_nyt', 'beat:pr_congress', 'beat:minsky', 'wall']);
+    events.slice(0, 4).forEach(([, t], k) => assert.ok(Math.abs(t - ((k + 1) * len) / 5) < 0.15, `beat ${k + 1} at ${t}`));
     assert.equal(s.scene, null);
     assert.equal(s.wall, true);
     assert.equal(s.signal, 0);
+    assert.equal(s.hype, 0);
+  });
+
+  test('runs a minute with all eight press upgrades', () => {
+    const s = atDemo();
+    C.buy(s, 'xor');
+    assert.equal(s.scene!.len, 60);
+    assert.equal(s.scene!.beats.length, 10);
   });
 
   test('locks buying and dataset switching while it plays', () => {
@@ -270,7 +303,7 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
   test('nothing stays locked afterwards: every dataset can be chosen, and XOR is not for sale again', () => {
     const s = atDemo();
     C.buy(s, 'xor');
-    C.tick(s, C.K.SCENE + 1, rnd());
+    C.tick(s, s.scene!.len + 1, rnd());
     for (const d of C.avail(s)) {
       C.choose(s, d);
       assert.equal(s.ds, d);
@@ -282,6 +315,219 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
     const s = atDemo();
     C.buy(s, 'xor');
     assert.equal(C.offline(s, 3600), 0);
+  });
+});
+
+/** an Act 1 lab with every rule and dataset, photocells running, on dataset ds */
+const act1 = (ds: DatasetId, extra: Partial<State> = {}): State => {
+  const s = withProblem('drift');
+  s.solved.drift = true;
+  Object.assign(s.has, { hebb: true, ptron: true, noisy: true, lms: true, hydro: true, radar: true });
+  s.lv.cell = 60;
+  s.lv.patch = 1;
+  s.ds = ds;
+  s.reviews = C.REVIEWS.length; // no reviews interfering
+  return Object.assign(s, extra);
+};
+/** average accuracy over `sec` game seconds, after `warm` seconds to settle */
+const settled = (s: State, sec = 240, warm = 30): number => {
+  const r = rnd();
+  let sum = 0, n = 0;
+  for (let t = 0; t < warm + sec; t += 0.1) {
+    C.tick(s, 0.1, r);
+    if (t >= warm) { sum += C.accuracy(s); n++; }
+  }
+  return sum / n;
+};
+
+describe('Act 1: the Widrow–Hoff rule and its dial', () => {
+  test('is rule 3 once bought and switched on; the switch does nothing before', () => {
+    const s = act1('noisy');
+    delete s.has.lms;
+    C.setRule(s, true);
+    assert.equal(C.rule(s), 2);
+    s.has.lms = true;
+    C.setRule(s, true);
+    assert.equal(C.rule(s), 3);
+    C.setRule(s, false);
+    assert.equal(C.rule(s), 2);
+  });
+
+  test('beats the perceptron on overlapping data, where reviews ask more than the perceptron holds', () => {
+    for (const [ds, eta] of [['noisy', 0.01], ['hydro', 0.01], ['radar', 0.003]] as const) {
+      const p = settled(act1(ds)), l = settled(act1(ds, { lms: true, eta }));
+      assert.ok(l > p + 0.02, `${ds}: perceptron ${p.toFixed(3)}, Widrow–Hoff ${l.toFixed(3)}`);
+      const target = C.REVIEWS.findLast(r => r.ds === ds)!.target;
+      assert.ok(p < target && l > target, `${ds}: the review's ${target} sits between them`);
+    }
+  });
+
+  test('loses to the perceptron on clean data: only the perceptron holds 100%', () => {
+    for (const ds of ['cloud', 'gap'] as const) {
+      const s = act1(ds, { lms: true, eta: 0.01 });
+      assert.ok(settled(s) < 1, ds);
+      assert.equal(settled(act1(ds), 60), 1, `${ds}: the perceptron settles at 100%`);
+    }
+  });
+
+  test('the dial has a sweet spot that moves: radar wants it low, the moving hydrophone contacts not too low', () => {
+    const radar = (eta: number) => settled(act1('radar', { lms: true, eta }));
+    assert.ok(radar(0.003) > radar(0.1) + 0.02, 'stray echoes punish a high rate');
+    const hydro = (eta: number) => settled(act1('hydro', { lms: true, eta }));
+    assert.ok(hydro(0.01) > hydro(0.0003) + 0.02, 'a crawling rate falls behind the contacts');
+  });
+
+  test('a runaway rate blows up the error but never the numbers', () => {
+    const s = act1('noisy', { lms: true });
+    C.setEta(s, 50);
+    assert.equal(s.eta, C.K.ETA_MAX, 'the dial stops at its top');
+    const calm = act1('noisy', { lms: true, eta: 0.01 });
+    settled(s, 20, 0);
+    settled(calm, 20, 0);
+    assert.ok(s.err > 10 * calm.err, `error ${s.err} against ${calm.err}`);
+    assert.ok(s.w.every(v => Number.isFinite(v) && Math.abs(v) <= C.K.WMAX));
+  });
+
+  test('the hydrophone contacts move with game time; the labels stay with the contacts', () => {
+    const s = act1('hydro');
+    C.accuracy(s);
+    const before = C.DATA.hydro.map(p => ({ ...p }));
+    s.t += 45;
+    C.accuracy(s);
+    assert.notDeepEqual(C.DATA.hydro.map(p => [p.x, p.y]), before.map(p => [p.x, p.y]));
+    assert.deepEqual(C.DATA.hydro.map(p => p.t), before.map(p => p.t));
+    assert.ok(C.DATA.hydro.every(p => Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1));
+  });
+});
+
+describe('the dataset chooser: only where a choice matters', () => {
+  test('Act 0 offers none: each problem bought is the one you play', () => {
+    const s = withProblem('gap');
+    s.has.p_drift = true;
+    assert.deepEqual(C.chips(s), []);
+    s.has.hebb = true;
+    assert.deepEqual(C.chips(s), []);
+  });
+
+  test('Act 1 offers Drift and the overlapping datasets, not the clean problems reviews send you to', () => {
+    const s = act1('gap');
+    assert.deepEqual(C.chips(s), ['drift', 'noisy', 'hydro', 'radar']);
+    s.has.p_cloud = true;
+    C.choose(s, 'cloud');
+    assert.equal(s.ds, 'cloud', 'a review can still send you there');
+  });
+
+  test('the winter and spring offer every problem', () => {
+    const s = act1('noisy', { wall: true });
+    C.enterWinter(s);
+    s.has.p_island = true;
+    assert.deepEqual(C.chips(s), C.avail(s));
+  });
+});
+
+describe('Act 1: Navy reviews and Hype', () => {
+  /** just after buying the perceptron */
+  const fresh1 = (): State => {
+    const s = act1('gap', { reviews: 0 });
+    s.has = { ...s.has, lms: undefined, noisy: undefined, hydro: undefined, radar: undefined };
+    s.lv.cell = 0;
+    return s;
+  };
+
+  test('the first review opens with the perceptron, one at a time', () => {
+    const s = fresh1();
+    delete s.has.ptron;
+    assert.deepEqual(C.tick(s, 0.1, rnd()), []);
+    s.has.ptron = true;
+    assert.deepEqual(C.tick(s, 0.1, rnd()), ['opened']);
+    assert.equal(s.review!.i, 0);
+    assert.ok(!C.tick(s, 0.1, rnd()).includes('opened'));
+  });
+
+  test('holding fills only on the review\'s dataset at or above the target, and drains below it', () => {
+    const s = fresh1();
+    C.tick(s, 0.1, rnd());
+    s.w = bestLine('gap');
+    C.tick(s, 10, rnd());
+    assert.ok(Math.abs(s.review!.held - 10) < 1e-6);
+    s.w = wrongLine('gap');
+    C.tick(s, 4, rnd());
+    assert.ok(Math.abs(s.review!.held - 6) < 1e-6);
+    s.ds = 'cloud';
+    C.tick(s, 5, rnd());
+    assert.ok(Math.abs(s.review!.held - 6) < 1e-6, 'paused on other datasets');
+  });
+
+  test('passing pays signal times the Hype multiplier, adds Hype, and opens the next review when it is ready', () => {
+    const s = fresh1();
+    C.tick(s, 0.1, rnd());
+    s.w = bestLine('gap');
+    s.hype = 5;
+    s.review!.held = s.review!.need - 0.05;
+    const before = s.signal, ev = C.tick(s, 0.1, rnd());
+    assert.deepEqual(ev, ['passed']);
+    assert.ok(Math.abs(s.signal - before - C.REVIEWS[0]!.pay * 1.5) < 1e-6);
+    assert.equal(s.hype, 6);
+    assert.equal(s.reviews, 1);
+    assert.equal(s.review, null);
+    assert.ok(!C.tick(s, 1, rnd()).includes('opened'), 'review 2 waits for Noisy blobs');
+    s.has.noisy = true;
+    assert.ok(C.tick(s, 0.1, rnd()).includes('opened'));
+  });
+
+  test('a missed deadline costs one Hype, never signal, and the same review starts again', () => {
+    const s = fresh1();
+    s.hype = 3;
+    C.tick(s, 0.1, rnd());
+    const target = s.review!.target;
+    s.ds = 'cloud';
+    s.signal = 500;
+    const ev = C.tick(s, C.REVIEWS[0]!.time, rnd());
+    assert.ok(ev.includes('missed'));
+    assert.equal(s.hype, 2);
+    assert.ok(s.signal >= 500);
+    assert.deepEqual([s.review!.i, s.review!.t, s.review!.held, s.review!.target], [0, 0, 0, target]);
+  });
+
+  test('Hype multiplies signal, raises overlap targets up to their cap, and stretches every hold', () => {
+    const s = act1('noisy');
+    const v = C.value(s);
+    s.hype = 10;
+    assert.ok(Math.abs(C.value(s) - 2 * v) < 1e-9);
+    const hydro = C.REVIEWS.findIndex(r => r.ds === 'hydro'), spec = C.REVIEWS[hydro]!;
+    assert.ok(Math.abs(C.openReview(s, hydro).target - Math.min(spec.cap!, spec.target + 10 * C.K.HYPE_TARGET)) < 1e-9);
+    s.hype = 1000;
+    assert.equal(C.openReview(s, hydro).target, spec.cap);
+    assert.equal(C.openReview(s, 0).target, 1, 'clean data always asks for 100%');
+    s.hype = 10;
+    assert.ok(Math.abs(C.openReview(s, 0).need - C.REVIEWS[0]!.hold * 1.3) < 1e-9);
+  });
+
+  test('press upgrades go on sale in order after Review 5, each adding its Hype', () => {
+    const s = act1('radar', { reviews: 4, signal: 1e9 });
+    assert.equal(C.visible(s, C.UP.find(u => u.id === 'pr_open')!), false);
+    s.reviews = 5;
+    let hype = s.hype;
+    for (const [id, , h] of C.PRESS) {
+      const later = C.PRESS.filter(p => !s.has[p[0]] && p[0] !== id);
+      assert.ok(later.every(p => !C.visible(s, C.UP.find(u => u.id === p[0])!)), `only ${id} is for sale`);
+      assert.equal(C.buy(s, id), true);
+      hype += h;
+      assert.equal(s.hype, hype);
+    }
+  });
+
+  test('the final review waits until the last open review is passed', () => {
+    const s = act1('radar', { reviews: 8, signal: 1e9 });
+    for (const [id] of C.PRESS) s.has[id] = true;
+    const xor = C.UP.find(u => u.id === 'xor')!;
+    assert.ok(C.tick(s, 0.1, rnd()).includes('opened'));
+    assert.equal(C.visible(s, xor), false, 'review 9 is open');
+    s.review!.held = s.review!.need + 1;
+    assert.ok(C.tick(s, 0.1, rnd()).includes('passed'));
+    assert.equal(C.visible(s, xor), true);
+    C.buy(s, 'xor');
+    assert.ok(!C.tick(s, 1, rnd()).includes('opened'), 'no review during the demonstration');
   });
 });
 

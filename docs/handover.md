@@ -83,6 +83,7 @@ The prototype went through five rounds of playtest feedback in one day. Each cha
 | 5 | Problems before Hebb are still too easy; need playtest skips; the line controls are brittle; why does Insight grow while idling on XOR? | Hidden labels until a problem is solved; clicking a grey point probes its label for 4× the dataset's value; photocells fire blind; the streak counts only the player's own Fire; Drift's labels fade after 15 s; a Jump to menu; new line controls; Insight counts net signal change | Photocells were revealing labels and building streaks for free. Insight counted gross positive batches, so lucky XOR batches added to it while signal sat at zero |
 | 6 | Move the first prestige to 6–12 hours, like Paperclips | The Act 2 design and its 10-hour arc | Not yet applied to the prototype (see Known issues) |
 | 7 | The opening still runs too fast: a few Fires and a few photocells and you fly through the datasets. Railroad the order with prices: about 300 clicks before the first photocell, which then does almost nothing, and about 5 minutes per dataset for a new player | Photocell 300 (×1.1 each, was 12 and ×1.2), amplifier 1,000, problems 900 / 1,300 / 3,500 / 10,000 / 22,000, Hebb 40,000, perceptron 50,000, Noisy blobs 80,000. The bot takes 3.5 to 4.5 minutes per problem (was under 1), and a bot firing 10 times a second about 3. `pnpm pace --novice` (2 Fires a second, slow and imprecise) takes 5 to 6.5 minutes per problem and reaches its first photocell after about 300 Fires | Cheap photocells were compounding from the first minute, so automation outran the player's understanding of the line |
+| 8 | On the Act 1 build: is there any point going back to an earlier dataset? Drift paying less than Narrow gap with its margin bonus feels unintentional, so new datasets should pay at least ×4. The final review can be bought before review 9 is passed, skipping it | Drift pays ×4.5, the lowest value at which it out-earns Narrow gap under every learning rule, and a test keeps each dataset paying more than the one before. The final review needs every Navy review passed. Act 0 has no dataset chooser (buying a problem switches to it); Act 1 offers only where you earn (Drift and the overlapping datasets), with a review's clean dataset reached from the review | Going back paid only through an accident of numbers; a chooser with no real choice is clutter. Round 4's "nothing stays locked" stays true where it matters: after the demonstration, Act 1's datasets are all still open |
 
 ## Prototype technical state
 
@@ -110,7 +111,7 @@ The prototype is one 452-line HTML file of vanilla JavaScript with no dependenci
 | NAND | ×1.7 | 30 | 1,300 | Hidden |
 | Cloud | ×2.2 | 50 | 3,500 | Hidden |
 | Narrow gap | ×2.8 | 80 | 10,000 | Hidden |
-| Drift | ×3.5 | 25 | 22,000 | Hidden, fading after 15 s |
+| Drift | ×4.5 | 25 | 22,000 | Hidden, fading after 15 s |
 | Noisy blobs | ×12 | none | 80,000 | Shown |
 | XOR (the Navy demonstration) | ×40 | none | free | Shown |
 
@@ -170,7 +171,7 @@ The biggest issue is structural: the prototype still treats the AI Winter as a p
 
 - **The winter is a reset in the prototype.** In the new arc it is a phase change into Act 2: no reset, Insight becomes a research currency, and the perks (Hebb remembered and so on) move to the prestige after the ending.
 - **The Hidden layer end card closes the prototype.** In the new arc the hidden layer is the winter's payoff: XOR solved on screen at the start of Act 2.
-- **Acts 0 and 1 last about 40 minutes for the bot** (perhaps an hour for a new player). The arc budgets about 1 hour 45 for them; Act 1 (perceptron to demonstration) is still only about 10 minutes and needs content, not just prices.
+- **Acts 0 and 1 last about 1 hour 15 for the bot** (1 hour 25 for its novice profile). The arc budgets about 1 hour 45 for them. Act 1 now has its content (docs/act-1-design.md: Navy reviews, Hype, the Widrow–Hoff rule) and lasts about 43 minutes for both profiles; Act 0 is the part still short of its budget.
 
 **Smaller issues:**
 
@@ -189,7 +190,7 @@ Set up the repository and tests first, then bring the prototype in line with the
 1. **Set up the repository.** Put index.html in. Consider moving the CORE block into its own ES module that both the page and Node import, rather than splitting the file on comment markers. Keep it build-free unless a build step clearly earns its place.
 2. **Port the test tools.** Turn sim4.js into a repeatable pacing report and the two Playwright scripts into checks that run on every change. Use pnpm (see Working preferences).
 3. **Rework the winter.** Make it a phase change instead of a prestige reset: no reset, Insight as Act 2's research currency, the perks parked for the post-ending prestige. Follow the Act 2 design's opening section.
-4. **Expand Acts 0 and 1 towards 1 hour 45.** This needs a short design pass first. Candidates from the Act 2 design: three-input gates and a majority function in Act 0, and the Widrow–Hoff (LMS) rule and early contracts in Act 1. Give the Hebb-to-perceptron stretch a decision.
+4. **Expand Acts 0 and 1 towards 1 hour 45.** Act 1 is built (docs/act-1-design.md); Act 0 remains. This needs a short design pass first. Candidates from the Act 2 design: three-input gates and a majority function in Act 0, and the Widrow–Hoff (LMS) rule and early contracts in Act 1. Give the Hebb-to-perceptron stretch a decision.
 5. **Prototype Act 2's winter and Spring chapter** (problems 1 to 5): network canvas, real backprop, test set, learning-rate dial, elegance bonus. This is the Act 2 design's recommended next prototype.
 6. **Measure real players.** Ask Lucas for playtest timings and calibrate the bot's think times against them before tuning further.
 

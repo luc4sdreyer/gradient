@@ -17,10 +17,32 @@ const MSG: Record<string, string> = {
   hebb: '1949. Donald Hebb: connections that fire together grow stronger. The weights now move after every sample, and they overrule your hand.',
   ptron: '1958. Rosenblatt’s perceptron updates only when it is wrong, and is guaranteed to find a dividing line if one exists. Act 1 begins.',
   noisy: 'Real data overlaps. No line here is mistake-free, and every mistake costs.',
-  xor: 'The Navy demonstration. Rosenblatt’s perceptron is asked to learn XOR in front of the people who pay for it. There is nothing to do but watch.',
-  beat1: 'The line swings from corner to corner. Every correction breaks something that was right a moment ago.',
-  beat2: 'The newspapers that said this machine would one day walk, talk and see now ask why it cannot learn four corners.',
-  beat3: '1969. Minsky and Papert’s book Perceptrons proves it: no single-layer network can compute XOR. Funding committees read it closely.',
+  lms: '1960. At Stanford, Bernard Widrow and Ted Hoff build ADALINE. Its rule learns from how wrong the weighted sum was, not only whether the answer was: least mean squares. Set the learning rate yourself.',
+  hydro: 'Hydrophone contacts: what a listening post hears, and the contacts move. The line has to keep up with them.',
+  radar: 'Radar clutter: stray echoes far from where they belong. The perceptron chases every one of them.',
+  xor: 'The final review. Rosenblatt’s perceptron is asked to learn XOR in front of the people who pay for it. There is nothing to do but watch.',
+  pr_open: 'Lab open day. Visitors watch the machine tell left from right.',
+  pr_conf: 'Press conference. The Navy unveils “the embryo of an electronic computer”.',
+  pr_journal: 'Psychological Review prints the theory. Few reporters read it.',
+  pr_wire: 'Wire services run the story in every state.',
+  pr_nyt: 'The New York Times: it will “walk, talk, see, write, reproduce itself and be conscious of its existence”.',
+  pr_popsci: 'Popular science feature: cutaway drawings of the electronic brain.',
+  pr_book: '1962. Principles of Neurodynamics sets out everything perceptrons will do.',
+  pr_congress: 'Congressional briefing. Budgets follow the headlines, and the final review is set: XOR.',
+  b_swing: 'The line swings from corner to corner. Every correction breaks something that was right a moment ago.',
+  b_papers: 'The newspapers that said this machine would one day walk, talk and see now ask why it cannot learn four corners.',
+  b_pr_open: 'The visitors from the open day are in the audience. The machine cannot tell these corners apart.',
+  b_pr_conf: '“The embryo of an electronic computer” has been at it for a minute now, and is no closer.',
+  b_pr_journal: 'Someone in the second row has read the journal article, and is taking notes.',
+  b_pr_wire: 'The wire services that ran the story in every state send a photographer.',
+  b_pr_nyt: 'The New York Times promised it would be conscious of its existence. It is not conscious of XOR.',
+  b_pr_popsci: 'The cutaway drawings showed a brain. The line on the screen shows a machine guessing.',
+  b_pr_book: 'Everything perceptrons will do, says the book. Not this.',
+  b_pr_congress: 'The committee that set the budget is watching the line thrash.',
+  b_minsky: '1969. Minsky and Papert’s book Perceptrons proves it: no single-layer network can compute XOR. Funding committees read it closely.',
+  rv_open: 'The Office of Naval Research funds the lab, and it wants to see progress. A review is open.',
+  rv_first: 'Review passed. The Navy pays, and the first reporters start to call: Hype.',
+  rv_dial: 'Review passed on data no line can separate, with the dial set by hand. The perceptron could not have done it.',
   wall: 'Signal is gone, and confidence with it. Act 1 is over.',
   enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR. Nobody knew how to train one, so you wire it by hand.',
   newsreel: 'Newsreel, 1970: “The machine that would one day walk, talk and see has been moved to a storage cupboard. It has not complained.”',
@@ -65,7 +87,7 @@ const fmt = (n: number): string => {
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v6';
+const SAVE_KEY = 'gradient-proto-v7';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -408,7 +430,7 @@ function showCard(kind: 'act1' | 'thaw'): void {
   if (kind === 'act1') {
     $('endh').textContent = 'Act 1 complete';
     $('endbody').innerHTML = '<p>The Navy demonstration is over, and so is the money. In 1969 Minsky and Papert’s Perceptrons showed what a single layer of units cannot do, and the funding went with it.</p><p>Next comes the winter: no machines, no signal, only what you can work out by hand.</p>';
-    $('endstats').textContent = `${minutes(S.wallAt ?? S.t)} in the lab · ${solved} of ${C.LADDER.length} problems solved · ${fmt(S.total)} signal earned`;
+    $('endstats').textContent = `${minutes(S.wallAt ?? S.t)} in the lab · ${solved} of ${C.LADDER.length} problems solved · ${S.reviews} of ${C.REVIEWS.length} Navy reviews passed · ${C.pressBought(S).length} press upgrades · ${fmt(S.total)} signal earned`;
     $('endok').textContent = 'Enter the AI Winter';
     $('endalt').textContent = 'Not yet';
     $('endalt').hidden = false;
@@ -436,6 +458,61 @@ function enterWinter(): void {
 }
 
 /* panel rendering */
+/** the open Navy review, and the Hype meter */
+const pct = (a: number) => `${Math.round(a * 1000) / 10}%`;
+const clockStr = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+function reviewText(i: number, target: number): string {
+  const r = C.REVIEWS[i]!;
+  return `Review ${i + 1} of ${C.REVIEWS.length}: hold ${pct(target)} on ${C.DS[r.ds].name}.`;
+}
+function renderReview(): void {
+  const rv = S.review, lab = S.phase === 'lab';
+  $('hypew').hidden = !(lab && (S.reviews > 0 || S.hype > 0));
+  $('hype').textContent = fmt(S.hype);
+  $('hypex').textContent = `×${C.hypeMult(S).toFixed(1)} signal${S.scene ? ' · falling' : ''}`;
+  $('review').hidden = !rv || !lab || !!S.scene;
+  if (!rv || $('review').hidden) return;
+  const r = C.REVIEWS[rv.i]!, on = S.ds === r.ds;
+  $('rvtext').textContent = reviewText(rv.i, rv.target);
+  $('rvlab').textContent = on ? `Held at ${pct(rv.target)} or better` : `Paused: switch to ${C.DS[r.ds].name}`;
+  $('rvheld').textContent = `${Math.floor(rv.held)} / ${Math.ceil(rv.need)} s`;
+  $('rvbar').style.width = Math.min(100, (rv.held / rv.need) * 100) + '%';
+  $('rvdue').textContent = `Due in ${clockStr(Math.max(0, r.time - rv.t))} · pays ${fmt(r.pay * C.hypeMult(S))} and +${r.hype} Hype`;
+  $('rvgo').hidden = on;
+  $('rvgo').textContent = `Go to ${C.DS[r.ds].name}`;
+}
+
+/* the learning-rate dial: the slider is log10 of the rate; the error curve samples the rule's
+   squared error every quarter second of game time */
+const errs: number[] = [];
+let errT = 0;
+const etaFmt = (e: number) => (e >= 0.1 ? e.toFixed(2) : e >= 0.01 ? e.toFixed(3) : e.toPrecision(2));
+function drawErr(): void {
+  const c = $<HTMLCanvasElement>('errcv'), w = c.clientWidth, h = c.clientHeight;
+  if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d')!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  // log scale from 0.1 to 100: a settled rule sits low, a runaway one hits the top
+  const y = (e: number) => h - 3 - ((Math.log10(Math.max(0.1, Math.min(100, e))) + 1) / 3) * (h - 6);
+  g.strokeStyle = col('--line');
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(0, y(1));
+  g.lineTo(w, y(1));
+  g.stroke();
+  g.strokeStyle = col('--ink');
+  g.lineWidth = 2;
+  g.beginPath();
+  errs.forEach((e, i) => {
+    const x = (i / 119) * w;
+    if (i) g.lineTo(x, y(e));
+    else g.moveTo(x, y(e));
+  });
+  g.stroke();
+}
+
 function renderUps(): void {
   const ups = C.UP.filter(u => C.visible(S, u));
   $('ups').innerHTML = ups.map(u => {
@@ -454,9 +531,11 @@ function renderLog(): void {
 }
 const dsName = (d: DatasetId) => C.DS[d].name;
 function renderDs(): void {
-  const L = C.avail(S), lab = S.phase === 'lab';
-  $('dss').innerHTML = L.length > 1
-    ? L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
+  // shown when there is a choice, or a way back to where you earn from a review's dataset
+  const L = C.chips(S), lab = S.phase === 'lab';
+  // labelled like the Rule and Output groups: datasets in the lab, problems in the winter and spring
+  $('dss').innerHTML = L.length > 1 || (L.length && !L.includes(S.ds))
+    ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
     : '';
 }
 const HINT = {
@@ -488,7 +567,7 @@ function frame(): void {
   if (sc) {
     wn.hidden = false;
     wn.classList.add('scene');
-    wn.textContent = `Navy demonstration · public confidence falling · ${Math.ceil(C.K.SCENE - sc.t)} s`;
+    wn.textContent = `Navy demonstration · public confidence falling · ${Math.ceil(sc.len - sc.t)} s`;
   } else {
     wn.classList.remove('scene');
     wn.textContent = `Below break-even (60%): every sample now costs ${lab ? 'signal' : 'Insight'}.`;
@@ -506,6 +585,7 @@ function frame(): void {
   $('acclab').textContent = rv ? `Accuracy on the ${rv.n} labels you have seen`
     : S.phase === 'winter' ? 'Accuracy · your hand-wired network'
     : S.phase === 'spring' ? `Accuracy · trained by backprop`
+    : r === 3 ? `Accuracy · Widrow–Hoff, learning rate ${etaFmt(S.eta)}`
     : S.ds === 'xor' ? 'Accuracy · a line tops out at 75%'
     : mg && mg.ratio > 0 ? `Accuracy · margin ${Math.round(mg.ratio * 100)}% of best, ×${mg.mult.toFixed(2)}`
     : lad ? 'Accuracy · 100% unlocks the margin bonus'
@@ -533,6 +613,17 @@ function frame(): void {
   $('reset').hidden = !ed;
   $('reset').textContent = lab ? 'Reset line' : 'Reset lines';
   $('combs').hidden = S.phase !== 'winter';
+  const two = lab && !!S.has.lms && !sc;
+  $('rules').hidden = !two;
+  if (two) document.querySelectorAll<HTMLElement>('[data-r]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.r === 'lms') === S.lms)));
+  $('dial').hidden = !(two && S.lms);
+  if (!$('dial').hidden) {
+    $('etav').textContent = etaFmt(S.eta);
+    const sl = $<HTMLInputElement>('eta');
+    if (document.activeElement !== sl) sl.value = String(Math.log10(S.eta));
+    drawErr();
+  }
+  renderReview();
   if (n && S.phase === 'winter') document.querySelectorAll<HTMLElement>('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === n.comb)));
 
   // the unit diagram shows the line you last touched
@@ -549,7 +640,7 @@ function frame(): void {
   const lp = C.DATA[S.ds][S.last];
   $('lamp').setAttribute('fill', lp ? (C.predict(S, lp) > 0 ? 'var(--red)' : 'var(--blue)') : 'var(--line)');
 
-  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : S.lv[u.id]) : '')).join() + S.phase + !!S.scene + S.wall;
+  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : S.lv[u.id]) : '')).join() + S.phase + !!S.scene + S.wall + Math.floor(S.hype);
   if (ns !== sig) { sig = ns; renderUps(); }
   const ds = S.ds + S.phase + JSON.stringify(S.has) + JSON.stringify(S.solved) + !!S.scene;
   if (ds !== psig) { psig = ds; renderDs(); }
@@ -569,9 +660,26 @@ function loop(now: number): void {
     if (g > 0) note(awayNote(real, g));
     real = 0;
   }
-  const dt = Math.min(real, 0.25) * speed, before = S.last, cur = S.ds;
+  const dt = Math.min(real, 0.25) * speed, before = S.last, cur = S.ds, rv = S.review;
+  errT += dt;
+  while (errT >= 0.25) {
+    errT -= 0.25;
+    errs.push(S.err);
+    if (errs.length > 120) errs.shift();
+  }
   for (const k of C.tick(S, dt, rnd)) {
-    if (k === 'solved') {
+    if (k.startsWith('beat:')) say('b_' + k.slice(5));
+    else if (k === 'opened') {
+      if (S.reviews === 0) say('rv_open');
+      note(`${reviewText(S.review!.i, S.review!.target)} You have ${clockStr(C.REVIEWS[S.review!.i]!.time)}.`);
+    } else if (k === 'passed') {
+      const i = rv?.i ?? S.reviews - 1;
+      note(`Review ${i + 1} passed: the Navy pays and Hype rises to ${fmt(S.hype)}.`);
+      if (i === 0) say('rv_first');
+      if (i === 4) say('rv_dial');
+      psig = sig = '';
+    } else if (k === 'missed') note(`Review ${(S.review?.i ?? 0) + 1} missed the deadline. Hype falls to ${fmt(S.hype)}; the Navy will look again.`);
+    else if (k === 'solved') {
       say(solvedKey(cur));
       psig = sig = '';
     } else if (k === 'wall') {
@@ -580,7 +688,7 @@ function loop(now: number): void {
     } else if (k === 'thaw') {
       note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.`);
       showCard('thaw');
-    } else say(k);
+    }
   }
   if (S.last !== before && C.rate(S) < 12) flash.push({ i: S.last, t: now });
   frame();
@@ -618,6 +726,15 @@ $('reset').addEventListener('click', () => {
   if (S.phase === 'lab') S.w = [1, 0.3, 0];
   else if (S.phase === 'winter' && C.isWinterId(S.ds)) S.nets[S.ds] = C.wiredNet(C.WINTER[S.ds].units);
   resetHandles();
+});
+$('rules').addEventListener('click', e => {
+  const r = closestData(e, 'r');
+  if (r) C.setRule(S, r === 'lms');
+});
+$('eta').addEventListener('input', e => C.setEta(S, 10 ** Number((e.target as HTMLInputElement).value)));
+$('rvgo').addEventListener('click', () => {
+  if (S.review) C.choose(S, C.REVIEWS[S.review.i]!.ds);
+  psig = '';
 });
 $('combs').addEventListener('click', e => {
   const c = closestData(e, 'c') as Combiner | undefined;
@@ -671,6 +788,7 @@ jumpSel.addEventListener('change', () => {
 });
 $('addsig').addEventListener('click', () => { S.signal = Math.max(S.signal * 10, 1000); sig = ''; });
 $('addins').addEventListener('click', () => { S.insight += 100; sig = ''; });
+$('addhype').addEventListener('click', () => { if (S.phase === 'lab' && !S.scene) S.hype += 5; sig = ''; });
 const save = () => {
   S.saved = Date.now();
   if (store.set(S)) $('saved').textContent = 'Saved in this browser';
@@ -682,7 +800,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 6 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 7 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {

@@ -75,6 +75,7 @@ runs.forEach((r, i) => {
   }
   const probes = Object.entries(r.probes).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ') || 'none';
   console.log(`  Probes: ${probes}`);
+  console.log(`  Missed review deadlines: ${r.misses.length ? r.misses.map(clock).join(', ') : 'none'}`);
   const held = Object.entries(r.insightAt).map(([k, n]) => `${milestoneName(k)} ${Math.round(n)}`).join(', ');
   console.log(`  Lab: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; earned ${r.life.toExponential(2)}`);
   console.log(`  Insight left after each winter purchase: ${held || 'none'}${r.thawed ? '' : ' (backprop never learned XOR within the hour)'}`);
@@ -85,7 +86,7 @@ if (opt.snap) {
   const r = runs[0]!, lv = (o: BotRun['levels']) => `[${o.cell},${o.gain},${o.patch}]`;
   const at = {
     or: r.snap.p_or, nand: r.snap.p_nand, cloud: r.snap.p_cloud, gap: r.snap.p_gap, drift: r.snap.p_drift,
-    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, demo: r.snap.xor, after: r.levels,
+    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, rival: r.snap.lms, promise: r.snap.pr_open, demo: r.snap.xor, after: r.levels,
   };
   const body = Object.entries(at).filter(([, v]) => v).map(([k, v]) => `${k}:${lv(v!)}`).join(',');
   console.log(`\nJump to presets for src/playtest.ts:\nexport const SNAP: Partial<Record<Stage, Levels>> = {${body}};`);

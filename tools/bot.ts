@@ -3,13 +3,15 @@
 //
 // In the lab it sees only revealed labels, fits a max-margin line to them made 30% imperfect,
 // probes the unknown point nearest its line when it can afford to, fires 3 times a second and
-// buys greedily. In the winter it spends THINK seconds on each new problem, then wires the
+// buys greedily. In Act 1 it works on the open Navy review's dataset (otherwise the best-paying
+// one), uses the perceptron on clean data and Widrow–Hoff on overlapping data, and tunes the
+// learning rate by trying the neighbouring settings and keeping the best. In the winter it spends THINK seconds on each new problem, then wires the
 // known solution and fires; it enters the winter shortly after Act 1 ends and stops when
 // backprop has learned XOR. It learns faster than a person: treat its times as a lower bound.
 //
 // The novice profile plays the same way, slower and less precisely: 2 Fires a second, half a
-// minute reading each problem, a refit every 6 s with the line well off centre, and fewer
-// probes. It stands in for a first-time player; the golden test pins the default profile only.
+// minute reading each problem, a refit every 6 s with the line well off centre, fewer probes,
+// and a learning rate that starts far too high and is tuned slowly. It stands in for a first-time player; the golden test pins the default profile only.
 //
 // Everything is seeded (datasets and the bot's rng), so a run is fully deterministic.
 
@@ -22,6 +24,8 @@ type Levels = Record<LevelId, number>;
 export interface BotRun {
   /** milestone → game seconds, in the order reached */
   marks: Record<string, number>;
+  /** game seconds of each missed review deadline */
+  misses: number[];
   /** probes bought per dataset */
   probes: Record<string, number>;
   /** upgrade levels at each one-time purchase */
@@ -46,13 +50,18 @@ export interface Profile {
   slack: number;
   /** seconds between probes */
   probe: number;
+  /** seconds spent trying each learning rate, and the index in ETAS it starts from */
+  tune: number;
+  eta0: number;
 }
 export const PROFILES = {
-  attentive: { cps: 3, read: 8, refit: 1.5, slack: 0.3, probe: 0.6 },
-  novice: { cps: 2, read: 30, refit: 6, slack: 0.7, probe: 3 },
+  attentive: { cps: 3, read: 8, refit: 1.5, slack: 0.3, probe: 0.6, tune: 12, eta0: 4 },
+  novice: { cps: 2, read: 30, refit: 6, slack: 0.7, probe: 3, tune: 30, eta0: 6 },
 } as const satisfies Record<string, Profile>;
+/** the learning rates the bot tries, a factor of about 3 apart */
+const ETAS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1];
 const DT = 0.1; // simulation step, seconds
-const MAX_STEPS = 90 * 600; // 90 minutes of game time
+const MAX_STEPS = 120 * 600; // two hours of game time
 const CARD = 15; // seconds reading the Act 1 card before entering the winter
 const THINK = 45; // seconds working out how to wire each winter problem
 
@@ -72,6 +81,28 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
   const insightAt: Record<string, number> = {}, WIRING = wiring(C);
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0;
+  const misses: number[] = [];
+  /* tuning the dial, per dataset: the rate being tried, the average accuracy seen at each rate tried,
+     and the accuracy summed over the current trial; settled once neither neighbour of the best is better */
+  const tuning: Partial<Record<string, { i: number; score: Record<number, number>; sum: number; n: number; t: number; done: boolean }>> = {};
+  const tuneDial = () => {
+    const k = (tuning[s.ds] ??= { i: play.eta0, score: {}, sum: 0, n: 0, t: 0, done: false });
+    C.setEta(s, ETAS[k.i]!);
+    if (k.done) return;
+    k.t += DT;
+    if (k.t < 2) return; // let the line settle first
+    k.sum += C.accuracy(s);
+    k.n++;
+    if (k.t < 2 + play.tune) return;
+    k.score[k.i] = k.sum / k.n;
+    k.sum = k.n = k.t = 0;
+    const best = +Object.entries(k.score).sort((a, b) => b[1] - a[1])[0]![0];
+    const next = [best - 1, best + 1].find(j => j >= 0 && j < ETAS.length && k.score[j] === undefined);
+    if (next === undefined) {
+      k.i = best;
+      k.done = true;
+    } else k.i = next;
+  };
 
   const fit = (): Weights | null => {
     const D = C.DATA[s.ds], P = D.filter((p, i) => C.known(s, i));
@@ -105,8 +136,9 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       if (C.checkSolve(s)) marks['solve_' + s.ds] = s.t;
     }
 
-    // be the learning rule: refit to what has been seen, probe near the line
-    if (C.rule(s) === 0 && !s.solved[s.ds] && since > play.read) {
+    // be the learning rule: refit to what has been seen, probe near the line; Drift's boundary
+    // keeps turning, so keep chasing it after it is solved
+    if (C.rule(s) === 0 && (!s.solved[s.ds] || s.ds === 'drift') && since > play.read) {
       fitT += DT;
       probeT += DT;
       if (fitT >= play.refit) {
@@ -133,31 +165,37 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       }
     }
 
+    // Act 1: the perceptron for clean data, Widrow–Hoff with a tuned dial for overlapping data
+    if (s.has.lms && s.phase === 'lab' && !s.scene) {
+      const overlap = s.ds === 'noisy' || s.ds === 'hydro' || s.ds === 'radar';
+      C.setRule(s, overlap);
+      if (overlap) tuneDial();
+    }
+
     const ds0 = s.ds, ev = C.tick(s, DT, rnd);
     if (ev.includes('solved')) marks['solve_' + ds0] = s.t;
+    if (ev.includes('passed')) marks['rv' + s.reviews] = s.t;
+    if (ev.includes('missed')) misses.push(s.t);
     if (ev.includes('wall')) marks.wall = s.t;
     if (ev.includes('thaw')) { marks.thaw = s.t; break; }
     if (s.phase === 'lab' && s.wall && s.t - marks.wall! >= CARD && C.enterWinter(s)) marks.enter = s.t;
 
-    // choose a dataset: the next unsolved problem, else the best-paying one
-    const av = C.avail(s), unsolved = av.find(d => C.DS[d].need && !s.solved[d]);
+    // choose a dataset, as the chooser allows: none in Act 0; in Act 1 the open review's, else the best payer
+    const av = C.avail(s);
     if (s.phase !== 'lab') {
       const pick = av.find(d => !s.solved[d]) ?? av[av.length - 1];
       if (pick && pick !== s.ds && s.phase === 'winter') C.choose(s, pick);
-    } else if (C.rule(s) === 0) {
-      if (unsolved) C.choose(s, unsolved);
-      else {
-        const b = av.filter(d => d !== 'drift').pop();
-        if (b && b !== s.ds) C.choose(s, b);
-      }
+    } else if (!s.has.ptron) {
+      // Act 0 has no chooser: buying a problem switches to it
     } else {
-      const pick = s.has.noisy ? 'noisy' : av.filter(d => C.LADDER.includes(d)).pop();
+      // the open review's dataset, else the best payer for the rules owned
+      const best = s.has.lms && s.has.radar ? 'radar' : s.has.lms && s.has.hydro ? 'hydro' : s.has.noisy ? 'noisy' : av.filter(d => C.LADDER.includes(d)).pop();
+      const pick = s.review ? C.REVIEWS[s.review.i]!.ds : best;
       if (pick && pick !== s.ds) C.choose(s, pick);
     }
 
     // buy: the cheapest one-time unlock when affordable, else cheap repeatables
-    // (the demonstration waits 4 minutes after Noisy blobs, as a player would farm it first)
-    const vis = C.UP.filter(u => C.visible(s, u) && !(u.id === 'xor' && s.t - marks.noisy! < 240));
+    const vis = C.UP.filter(u => C.visible(s, u));
     const once = vis.filter(u => u.once).sort((a, b) => a.base - b.base)[0];
     for (let g = 0; g < 50; g++) {
       if (once && s[once.cur] >= C.cost(s, once)) {
@@ -181,6 +219,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
 
   return {
     marks: Object.fromEntries(Object.entries(marks).sort((a, b) => a[1] - b[1])),
+    misses,
     probes,
     snap,
     levels: { ...s.lv },
@@ -197,6 +236,12 @@ const NAMES: Record<string, string> = {
   p_or: 'OR bought', p_nand: 'NAND bought', p_cloud: 'Cloud bought',
   p_gap: 'Narrow gap bought', p_drift: 'Drift bought',
   hebb: 'Hebbian rule', ptron: 'Perceptron (Act 1)', noisy: 'Noisy blobs',
+  rv1: 'Review 1 passed', rv2: 'Review 2 passed', rv3: 'Review 3 passed', rv4: 'Review 4 passed', rv5: 'Review 5 passed',
+  rv6: 'Review 6 passed', rv7: 'Review 7 passed', rv8: 'Review 8 passed', rv9: 'Review 9 passed',
+  lms: 'Widrow–Hoff rule', hydro: 'Hydrophone contacts', radar: 'Radar clutter',
+  pr_open: 'Lab open day', pr_conf: 'Press conference', pr_journal: 'Journal article', pr_wire: 'Newspaper syndication',
+  pr_nyt: 'The New York Times', pr_popsci: 'Popular science feature', pr_book: 'Principles of Neurodynamics',
+  pr_congress: 'Congressional briefing',
   xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
   solve_xor: 'XOR wired by hand', p_island: 'Island bought', solve_island: 'Island wired',
   r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L wired', r_werbos: 'Werbos (1974)',
@@ -211,6 +256,7 @@ export const clock = (t: number): string => {
 /** The pacing summary that the golden test pins: milestones rounded to whole seconds. */
 export interface PaceSummary {
   milestones: Record<string, number>;
+  misses: number[];
   probes: Record<string, number>;
   levels: Levels;
   insightAt: Record<string, number>;
@@ -218,6 +264,7 @@ export interface PaceSummary {
 export function summary(r: BotRun): PaceSummary {
   return {
     milestones: Object.fromEntries(Object.entries(r.marks).map(([k, v]) => [k, Math.round(v)])),
+    misses: r.misses.map(Math.round),
     probes: r.probes,
     levels: r.levels,
     insightAt: Object.fromEntries(Object.entries(r.insightAt).map(([k, v]) => [k, Math.round(v)])),

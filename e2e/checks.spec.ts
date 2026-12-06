@@ -9,7 +9,7 @@ import type { Stage } from '../src/playtest.ts';
 
 const STAGES: Record<Stage, DatasetId> = {
   and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
-  hebb: 'drift', ptron: 'gap', noisy: 'noisy', demo: 'noisy', after: 'xor',
+  hebb: 'drift', ptron: 'gap', noisy: 'noisy', rival: 'noisy', promise: 'radar', demo: 'radar', after: 'xor',
   winter: 'xor', island: 'island', ell: 'ell', backprop: 'xor',
 };
 
@@ -121,19 +121,22 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   await expect(page.locator('main')).toHaveClass(/locked/);
 
   // signal follows the fixed drain schedule: read scene time and signal in the same frame
-  const mid = await page.evaluate(() => new Promise<{ t: number; signal: number; start: number }>(done => {
+  const mid = await page.evaluate(() => new Promise<{ t: number; len: number; signal: number; start: number }>(done => {
     const look = () => {
       const s = window.gradient.state, sc = s.scene;
-      if (sc && sc.t >= 20) done({ t: sc.t, signal: s.signal, start: sc.start });
+      if (sc && sc.t >= 20) done({ t: sc.t, len: sc.len, signal: s.signal, start: sc.start });
       else requestAnimationFrame(look);
     };
     look();
   }));
-  expect(mid.t).toBeLessThan(C.K.SCENE);
-  expect(mid.signal).toBeLessThanOrEqual(mid.start * (1 - mid.t / C.K.SCENE) + 1e-6);
+  expect(mid.len).toBe(60); // all eight press upgrades bought
+  expect(mid.t).toBeLessThan(mid.len);
+  expect(mid.signal).toBeLessThanOrEqual(mid.start * (1 - mid.t / mid.len) + 1e-6);
+  await expect(page.locator('#log')).toContainText('conscious of XOR');
 
-  // Act 1 ends on a card (40 s of game time at 20×)
-  await expect(page.locator('#endh')).toHaveText('Act 1 complete', { timeout: 10_000 });
+  // Act 1 ends on a card (60 s of game time at 20×)
+  await expect(page.locator('#endh')).toHaveText('Act 1 complete', { timeout: 15_000 });
+  await expect(page.locator('#endstats')).toContainText('9 of 9 Navy reviews passed · 8 press upgrades');
   await expect(page.locator('#endstats')).toContainText('of 6 problems solved');
   // (signal may climb again afterwards: the perceptron thrashing on XOR has lucky stretches)
   expect((await state(page)).wall).toBe(true);
@@ -145,8 +148,8 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   await expect(page.locator('#end')).toBeHidden();
   await expect(page.locator('#fire')).toBeEnabled();
   await expect(page.locator('main')).not.toHaveClass(/locked/);
-  await page.click('[data-d="and"]');
-  expect((await state(page)).ds).toBe('and');
+  await page.click('[data-d="noisy"]');
+  expect((await state(page)).ds).toBe('noisy');
 
   // the winter waits in the panel; entering it closes the lab
   await page.click('#winter');
@@ -159,6 +162,72 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   await expect(page.locator('[data-u="cell"]')).toHaveCount(0);
   await expect(page.locator('#ins')).toBeHidden();
   await expect(page.locator('#log li').first()).toContainText('Lighthill');
+});
+
+test('Act 0 has no dataset chooser: buying a problem switches to it', async ({ page }) => {
+  await jump(page, 'cloud');
+  await expect(page.locator('[data-d]')).toHaveCount(0);
+  await setState(page, { signal: 1e6, solved: { ...(await state(page)).solved, cloud: true } });
+  await page.click('[data-u="p_gap"]');
+  expect((await state(page)).ds).toBe('gap');
+  await expect(page.locator('[data-d]')).toHaveCount(0);
+});
+
+test('Act 1: a Navy review opens with the perceptron, holds on its dataset, and pays in signal and Hype', async ({ page }) => {
+  await jump(page, 'ptron');
+  await expect(page.locator('#review')).toBeVisible();
+  await expect(page.locator('#rvtext')).toHaveText('Review 1 of 9: hold 100% on Narrow gap.');
+  await expect(page.locator('#rvgo')).toBeHidden(); // already on Narrow gap
+  // Act 1's chooser offers where you earn (Drift); the review's clean dataset is reached from the review
+  await expect(page.locator('[data-d]')).toHaveText(['Drift ×4.5 ✓']);
+  await page.click('[data-d="drift"]');
+  await expect(page.locator('#rvlab')).toHaveText('Paused: switch to Narrow gap');
+  await page.click('#rvgo');
+  expect((await state(page)).ds).toBe('gap');
+  // the perceptron settles at 100% on clean data; hold it
+  await page.click('[data-sp="20"]');
+  await expect(page.locator('#hypew')).toBeVisible({ timeout: 15_000 });
+  const s = await state(page);
+  expect(s.reviews).toBe(1);
+  expect(s.hype).toBe(1);
+  await expect(page.locator('#log')).toContainText('Review 1 passed');
+  await expect(page.locator('#log')).toContainText('first reporters');
+});
+
+test('Act 1: Widrow–Hoff adds a rule switch and a learning-rate dial with a live error curve', async ({ page }) => {
+  await jump(page, 'rival');
+  await expect(page.locator('#rules')).toBeVisible();
+  await expect(page.locator('[data-r="lms"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#dial')).toBeVisible();
+  await page.locator('#eta').fill('-2'); // a range input: 10^-2
+  expect((await state(page)).eta).toBeCloseTo(0.01, 6);
+  await expect(page.locator('#etav')).toHaveText('0.010');
+  await expect(page.locator('#acclab')).toContainText('Widrow–Hoff, learning rate 0.010');
+  // a runaway rate: the error curve's latest point climbs
+  await page.locator('#eta').fill('0.48');
+  await page.click('[data-sp="5"]');
+  await expect.poll(async () => (await state(page)).err, { timeout: 10_000 }).toBeGreaterThan(5);
+  await page.click('[data-r="ptron"]');
+  await expect(page.locator('#dial')).toBeHidden();
+  expect(C.rule(await state(page))).toBe(2);
+});
+
+test('Act 1: the promise puts press upgrades on sale, each adding Hype; the final review needs the briefing and every review', async ({ page }) => {
+  await jump(page, 'promise');
+  await expect(page.locator('#hype')).toHaveText('5');
+  await setState(page, { signal: 1e9 });
+  for (const [id, , h] of C.PRESS) {
+    const before = (await state(page)).hype;
+    await page.click(`[data-u="${id}"]`);
+    expect((await state(page)).hype).toBe(before + h);
+  }
+  await expect(page.locator('#hype')).toHaveText('30');
+  await expect(page.locator('#hypex')).toHaveText('×4.0 signal');
+  // the final review waits for the Navy reviews still to come
+  await expect(page.locator('[data-u="xor"]')).toHaveCount(0);
+  await setState(page, { reviews: C.REVIEWS.length });
+  await expect(page.locator('[data-u="xor"]')).toContainText('The final review: XOR');
+  await expect(page.locator('#log')).toContainText('conscious of its existence');
 });
 
 test('in the winter you wire XOR by hand: move one line, flip it, set the output, and earn Insight', async ({ page }) => {
