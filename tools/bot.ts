@@ -8,7 +8,8 @@
 // learning rate by trying the neighbouring settings and keeping the best. It enters the winter
 // shortly after Act 1 ends; there it fires and buys random units for the problem in hand whenever
 // they are cheap next to the next problem or research. In the spring it reads
-// each problem, then builds a network it knows works (PLAN), draws new starting weights if a proof
+// each problem, then builds a network it knows works (PLAN), with the learning rate that suits the
+// techniques owned; draws new starting weights if a proof
 // hasn't come within STUCK seconds, and stops when Checkerboard is proved, the end of the
 // prototype. It learns faster than a person: treat its times as a lower bound.
 //
@@ -45,6 +46,10 @@ export interface BotRun {
   thawed: boolean;
   /** the spring's last problem was proved: the prototype is finished */
   finished: boolean;
+  /** game seconds of every purchase in the spring */
+  buys: number[];
+  /** spring levels when each spring problem was bought, for the Jump to presets */
+  springAt: Record<string, Record<LevelId, number>>;
   state: State;
 }
 
@@ -75,13 +80,19 @@ const MAX_STEPS = 180 * 600; // three hours of game time
 const CARD = 15; // seconds reading the Act 1 card before entering the winter
 const THINK = 45; // seconds working out how to design each spring network
 const STUCK = 150; // seconds without a proof before the bot draws new starting weights
-/** the network the bot builds for each spring problem: units in each layer and the learning rate */
-export const PLAN: Record<SpringId, { h1: number; h2: number; lr: number }> = {
-  xor: { h1: 2, h2: 0, lr: 1 },
-  rings: { h1: 4, h2: 0, lr: 1 },
-  moons: { h1: 3, h2: 0, lr: 1 },
-  spiral: { h1: 6, h2: 6, lr: 1 },
-  checker: { h1: 4, h2: 4, lr: 3 },
+/** the network the bot builds for each spring problem: units in each layer and the learning rate,
+    which moves with the techniques bought: plain, with momentum, with online updates, with both */
+export const PLAN: Record<SpringId, { h1: number; h2: number; lr: number; mom: number; batch: number; both: number }> = {
+  xor: { h1: 2, h2: 0, lr: 1, mom: 1, batch: 1, both: 0.3 },
+  rings: { h1: 4, h2: 0, lr: 1, mom: 1, batch: 1, both: 0.3 },
+  moons: { h1: 3, h2: 0, lr: 1, mom: 1, batch: 1, both: 0.3 },
+  spiral: { h1: 6, h2: 6, lr: 1, mom: 1, batch: 0.3, both: 0.1 },
+  checker: { h1: 4, h2: 4, lr: 3, mom: 0.3, batch: 1, both: 0.1 },
+};
+/** the learning rate the bot sets for a plan, given the techniques owned */
+export const planLr = (s: State, d: SpringId): number => {
+  const p = PLAN[d];
+  return s.has.t_mom && s.has.t_batch ? p.both : s.has.t_mom ? p.mom : s.has.t_batch ? p.batch : p.lr;
 };
 
 /** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
@@ -90,6 +101,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
   const insightAt: Record<string, number> = {}, incomeAt: Record<string, number> = {};
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0, stuck = 0, finished = false;
+  const buys: number[] = [], springAt: Record<string, Record<LevelId, number>> = {};
   const misses: number[] = [];
   /* tuning the dial, per dataset: the rate being tried, the average accuracy seen at each rate tried,
      and the accuracy summed over the current trial; settled once neither neighbour of the best is better */
@@ -165,7 +177,8 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       s.w = [b.w[0], b.w[1], b.w[2] + play.slack * b.m];
     }
 
-    // the spring: read the problem, then build the planned network; redraw weights if stuck
+    // the spring: read the problem, then build the planned network; redraw weights if stuck.
+    // It knows the right learning rate already, so it has no use for the students' advice.
     if (s.phase === 'spring' && C.isSpringId(s.ds) && since > play.read + (s.ds === 'xor' ? 0 : THINK) && s.proved[s.ds] === undefined) {
       const n = C.net(s)!, p = PLAN[s.ds];
       if (n.h.length !== p.h1 || (n.h2?.length ?? 0) !== p.h2) {
@@ -175,7 +188,10 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
           stuck = 0;
         }
       }
-      C.setLr(s, p.lr);
+      C.setLr(s, planLr(s, s.ds));
+      // early stopping by hand, until the research does it: pause while the test points hold the
+      // target, so a fast workstation can't overtrain the network during the proof
+      C.setTrain(s, !s.thawed || C.testAccuracy(s) < C.SPRING[s.ds].target);
       stuck += DT;
       if (stuck > STUCK) {
         C.newWeights(s);
@@ -224,6 +240,10 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       if (once && s[once.cur] >= C.cost(s, once)) {
         C.buy(s, once.id);
         marks[once.id] = s.t;
+        if (s.phase === 'spring') {
+          buys.push(s.t);
+          if (once.once && once.ds) springAt[once.id] = { ...s.lv };
+        }
         snap[once.id] ??= { cell: s.lv.cell, gain: s.lv.gain, patch: s.lv.patch };
         if (once.cur === 'insight') insightAt[once.id] = s.insight;
         if (s.phase === 'winter') {
@@ -237,9 +257,12 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       const c = C.cost(s, rep);
       if (s[rep.cur] >= c && (!once || c < 0.35 * C.cost(s, once))) {
         C.buy(s, rep.id);
+        if (s.phase === 'spring') buys.push(s.t);
         if (rep.id === 'cell' && s.lv.cell === 1) marks.cell1 = s.t;
-        if (rep.id === 'ws' || rep.id === 'data') marks[rep.id + s.lv[rep.id]] ??= s.t;
-        if (rep.id === 'ug' && [1, 10, 20].includes(s.lv.ug)) marks['ug' + s.lv.ug] ??= s.t;
+        // spring repeatables: every workstation and data level, students and postdocs at 1, 10, 25, 50, 100
+        const lv = s.lv[rep.id];
+        if (rep.id === 'ws' || rep.id === 'data' || ((rep.id === 'gs' || rep.id === 'pd') && [1, 10, 25, 50, 100, 200].includes(lv))) marks[rep.id + lv] ??= s.t;
+        if (rep.id === 'ug' && [1, 10, 20].includes(lv)) marks['ug' + lv] ??= s.t;
       }
       else break;
     }
@@ -258,6 +281,8 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     life: s.life,
     thawed: s.thawed,
     finished,
+    buys,
+    springAt,
     state: s,
   };
 }
@@ -281,9 +306,13 @@ const NAMES: Record<string, string> = {
   c_altair: 'Altair 8800 (1975)', c_vax: 'VAX-11/780 (1977)', p_stripes: 'Stripes bought', solve_stripes: 'Stripes solved',
   p_twin: 'Two islands bought', solve_twin: 'Two islands solved',
   r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',
-  proved_xor: 'XOR proved', ws1: 'Workstation 1', ws2: 'Workstation 2', ws3: 'Workstation 3', ws4: 'Workstation 4', ws5: 'Workstation 5', data1: 'More data 1', data2: 'More data 2', p_rings: 'Rings bought', proved_rings: 'Rings proved',
+  proved_xor: 'XOR proved', ws1: 'Workstation 1', ws2: 'Workstation 2', ws3: 'Workstation 3', ws4: 'Workstation 4', ws5: 'Workstation 5', ws6: 'Workstation 6', ws7: 'Workstation 7', data1: 'More data 1', data2: 'More data 2', p_rings: 'Rings bought', proved_rings: 'Rings proved',
   p_moons: 'Two moons bought', proved_moons: 'Two moons proved', r_deep: 'Two hidden layers',
   p_spiral: 'Spiral bought', proved_spiral: 'Spiral proved', p_checker: 'Checkerboard bought', proved_checker: 'Checkerboard proved',
+  gs1: 'Graduate student 1', gs10: 'Graduate students 10', gs25: 'Graduate students 25', gs50: 'Graduate students 50', gs100: 'Graduate students 100',
+  pd1: 'Postdoc 1', pd10: 'Postdocs 10', pd25: 'Postdocs 25', pd50: 'Postdocs 50', pd100: 'Postdocs 100',
+  ws8: 'Workstation 8', ws9: 'Workstation 9', ws10: 'Workstation 10', t_mom: 'Momentum (1986)', c_nips: 'NIPS (1987)',
+  t_stop: 'Early stopping', t_obd: 'Optimal Brain Damage', t_batch: 'Online updates', alumni: 'Alumni network', gs200: 'Graduate students 200', c_jnl: 'Neural Computation (1989)',
 };
 export const milestoneName = (k: string): string => NAMES[k] ?? k;
 export const clock = (t: number): string => {

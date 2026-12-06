@@ -41,3 +41,13 @@ test('every Jump to stage lands on a dataset that is unlocked and playable', () 
     if (C.isSpringId(s.ds) && st !== 'spring') assert.equal(s.proved[s.ds], undefined, `${st} still to prove`);
   }
 });
+
+test('spring presets hold the levels and research the bot had when it bought each problem', () => {
+  for (const st of ['rings', 'moons', 'spiral', 'checker'] as const) {
+    const s = jumpState(st, { log: [], run: 1 }), t = run.marks[`p_${st}`]!;
+    const research = (has: (id: C.OnceId) => boolean) =>
+      C.UP.filter(u => u.once && u.phase === 'spring' && !u.ds && has(u.id)).map(u => u.id).sort();
+    assert.deepEqual(research(id => !!s.has[id]), research(id => (run.marks[id] ?? Infinity) <= t), st);
+    for (const id of ['ws', 'data', 'gs', 'pd'] as const) assert.equal(s.lv[id], run.springAt[`p_${st}`]![id], `${st}: ${id}`);
+  }
+});

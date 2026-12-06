@@ -244,7 +244,7 @@ Lucas, on the 11-minute winter: the loop is good, so don't rebalance it; add to 
 | Two islands: two red discs in a blue sea | ×25 | 180,000 | 2,000 | 70 | 73% → 81% → 91% → 95% → 96% |
 
   Their values are set so that opening one never lowers output: the new problem's starting network out-earns the last one at 95% (a unit test keeps it so). At ×5 and ×12 the bot's Insight per second fell on each purchase, by 17% and 10%.
-- **Backprop** now needs Two islands solved and costs 1.5 million. The winter's Insight stays in the winter: the spring starts from 0, as its prices are a thousand times smaller.
+- **Backprop** now needs Two islands solved and costs 1.5 million. The winter's Insight stays in the winter: the spring starts from 0, since its first prices are 10 (a graduate student) and 100 (a workstation), and a winter's leftovers would buy its first minutes outright.
 
 ### Pacing and production
 

@@ -17,6 +17,7 @@
     "test:dist": "pnpm build && GRADIENT_ROOT=dist playwright test --project=checks",
     "shots": "playwright test --project=shots",
     "pace": "node tools/pace.ts",
+    "tune": "node tools/tune.ts",
     "build": "node tools/build.ts",
     "check": "pnpm typecheck && pnpm test && pnpm test:e2e"
   },
