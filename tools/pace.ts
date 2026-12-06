@@ -3,6 +3,7 @@
 //
 //   pnpm pace                                  report run 1
 //   pnpm pace --set "C.K.LOSS=2"               try a change (JS run with the core as C; repeatable)
+//   pnpm pace --novice                         also run the novice profile, a stand-in for a first-time player
 //   pnpm pace --snap                           also print Jump to presets for src/playtest.ts
 //   pnpm pace --json                           machine-readable summary
 //   pnpm pace --write-baseline                 accept the current pacing as the new baseline
@@ -10,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import * as C from '../src/core.ts';
 import type { DatasetId } from '../src/core.ts';
-import { runBot, summary, milestoneName, clock, type BotRun, type PaceSummary } from './bot.ts';
+import { runBot, PROFILES, summary, milestoneName, clock, type BotRun, type PaceSummary } from './bot.ts';
 
 const BASELINE = new URL('../test/pace-baseline.json', import.meta.url);
 
@@ -18,6 +19,7 @@ const { values: opt } = parseArgs({
   options: {
     set: { type: 'string', multiple: true, default: [] },
     snap: { type: 'boolean', default: false },
+    novice: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
     'write-baseline': { type: 'boolean', default: false },
   },
@@ -37,6 +39,8 @@ try {
 } catch {}
 
 const runs: BotRun[] = [runBot(C, C.fresh())];
+if (opt.novice) runs.push(runBot(C, C.fresh(), PROFILES.novice));
+const title = (i: number) => (i === 0 ? 'Attentive player (the baseline)' : 'Novice player');
 
 if (opt['write-baseline']) {
   writeFileSync(BASELINE, JSON.stringify(summary(runs[0]!), null, 2) + '\n');
@@ -57,10 +61,12 @@ const delta = (k: string, t: number): string => {
 
 runs.forEach((r, i) => {
   const first = i === 0;
-  console.log(`\nRun ${i + 1}`);
-  console.log(`  ${'Milestone'.padEnd(28)}${'Time'.padStart(6)}  ${first && baseline ? 'vs baseline' : ''}`);
+  console.log(`\n${title(i)}`);
+  console.log(`  ${'Milestone'.padEnd(28)}${'Time'.padStart(6)}${'Step'.padStart(7)}  ${first && baseline ? 'vs baseline' : ''}`);
+  let prev = 0;
   for (const [k, t] of Object.entries(r.marks)) {
-    console.log(`  ${milestoneName(k).padEnd(28)}${clock(t).padStart(6)}  ${first && baseline ? delta(k, t) : ''}`);
+    console.log(`  ${milestoneName(k).padEnd(28)}${clock(t).padStart(6)}${('+' + clock(t - prev)).padStart(7)}  ${first && baseline ? delta(k, t) : ''}`);
+    prev = t;
   }
   if (first && baseline) {
     for (const k of Object.keys(baseline.milestones)) {

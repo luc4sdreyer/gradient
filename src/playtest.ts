@@ -11,8 +11,8 @@ export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptr
 export type Stage = (typeof ORDER)[number];
 type Levels = [cell: number, gain: number, patch: number];
 
-export const SNAP: Partial<Record<Stage, Levels>> = {or:[1,0,0],nand:[7,0,0],cloud:[17,1,0],gap:[26,1,0],drift:[35,2,0],hebb:[41,2,0],ptron:[43,3,0],noisy:[48,3,0],demo:[60,4,1],after:[60,4,1]};
-export const SIG: Partial<Record<Stage, number>> = { or: 200, nand: 500, cloud: 1300, gap: 3000, drift: 7000, hebb: 1.7e4, ptron: 4e4, noisy: 2e5, demo: 5e5 };
+export const SNAP: Partial<Record<Stage, Levels>> = {or:[1,0,0],nand:[5,0,0],cloud:[15,1,0],gap:[26,1,0],drift:[35,2,0],hebb:[41,2,0],ptron:[43,3,0],noisy:[48,3,0],demo:[60,4,1],after:[60,4,1]};
+export const SIG: Partial<Record<Stage, number>> = { or: 160, nand: 450, cloud: 1300, gap: 3000, drift: 7000, hebb: 1.7e4, ptron: 4e4, noisy: 2e5, demo: 5e5 };
 
 /** the fields of the current state that a jump keeps */
 export type Carried = Pick<State, 'log' | 'run'>;
@@ -36,7 +36,7 @@ export function jumpState(st: Stage, from: Carried): State {
     // after the demonstration: Act 1 is complete
     k.has.xor = true;
     k.wall = true;
-    k.t = k.wallAt = 40 * 60 + 21;
+    k.t = k.wallAt = 39 * 60 + 53;
     k.ds = 'xor';
   }
   if (oi >= 11) {

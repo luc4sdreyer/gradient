@@ -7,6 +7,10 @@
 // known solution and fires; it enters the winter shortly after Act 1 ends and stops when
 // backprop has learned XOR. It learns faster than a person: treat its times as a lower bound.
 //
+// The novice profile plays the same way, slower and less precisely: 2 Fires a second, half a
+// minute reading each problem, a refit every 6 s with the line well off centre, and fewer
+// probes. It stands in for a first-time player; the golden test pins the default profile only.
+//
 // Everything is seeded (datasets and the bot's rng), so a run is fully deterministic.
 
 import type * as Core from '../src/core.ts';
@@ -30,8 +34,23 @@ export interface BotRun {
   state: State;
 }
 
-const CPS = 3; // manual fires per second
-const READ = 8; // seconds spent reading a new problem before acting
+/** how a bot player plays */
+export interface Profile {
+  /** manual fires per second */
+  cps: number;
+  /** seconds spent reading a new problem before acting */
+  read: number;
+  /** seconds between refits of the line to the labels seen */
+  refit: number;
+  /** how far the line sits off the max-margin centre, as a fraction of the margin */
+  slack: number;
+  /** seconds between probes */
+  probe: number;
+}
+export const PROFILES = {
+  attentive: { cps: 3, read: 8, refit: 1.5, slack: 0.3, probe: 0.6 },
+  novice: { cps: 2, read: 30, refit: 6, slack: 0.7, probe: 3 },
+} as const satisfies Record<string, Profile>;
 const DT = 0.1; // simulation step, seconds
 const MAX_STEPS = 90 * 600; // 90 minutes of game time
 const CARD = 15; // seconds reading the Act 1 card before entering the winter
@@ -48,7 +67,7 @@ export const wiring = (C: CoreModule): Record<WinterId, { h: Weights[]; comb: Co
 });
 
 /** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
-export function runBot(C: CoreModule, s: State): BotRun {
+export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
   const insightAt: Record<string, number> = {}, WIRING = wiring(C);
@@ -59,7 +78,7 @@ export function runBot(C: CoreModule, s: State): BotRun {
     if (!P.some(p => p.t > 0) || !P.some(p => p.t < 0)) return null;
     const b = C.best(P);
     if (b.m <= 0) return null;
-    return [b.w[0], b.w[1], b.w[2] + 0.3 * b.m];
+    return [b.w[0], b.w[1], b.w[2] + play.slack * b.m];
   };
   const nearestUnknown = (): number => {
     const D = C.DATA[s.ds], n = Math.hypot(s.w[0], s.w[1]) || 1;
@@ -77,7 +96,7 @@ export function runBot(C: CoreModule, s: State): BotRun {
     since += DT;
 
     // manual fire
-    ca += CPS * DT;
+    ca += play.cps * DT;
     const k = Math.floor(ca);
     ca -= k;
     for (let j = 0; j < k; j++) {
@@ -87,22 +106,22 @@ export function runBot(C: CoreModule, s: State): BotRun {
     }
 
     // be the learning rule: refit to what has been seen, probe near the line
-    if (C.rule(s) === 0 && !s.solved[s.ds] && since > READ) {
+    if (C.rule(s) === 0 && !s.solved[s.ds] && since > play.read) {
       fitT += DT;
       probeT += DT;
-      if (fitT >= 1.5) {
+      if (fitT >= play.refit) {
         fitT = 0;
         const w = fit();
         if (w) s.w = w;
       }
-      if (C.hiddenMode(s) && probeT >= 0.6 && s.signal > 8 * C.probeCost(s)) {
+      if (C.hiddenMode(s) && probeT >= play.probe && s.signal > 8 * C.probeCost(s)) {
         probeT = 0;
         const i = nearestUnknown();
         if (i >= 0 && C.probe(s, i)) probes[s.ds] = (probes[s.ds] || 0) + 1;
       }
     } else if (C.rule(s) === 0 && s.solved[s.ds] && C.BEST[s.ds]) {
       const b = C.BEST[s.ds]!;
-      s.w = [b.w[0], b.w[1], b.w[2] + 0.3 * b.m];
+      s.w = [b.w[0], b.w[1], b.w[2] + play.slack * b.m];
     }
 
     // the winter: think, then wire the known solution
@@ -151,7 +170,10 @@ export function runBot(C: CoreModule, s: State): BotRun {
       const rep = vis.filter(u => !u.once).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
       if (!rep) break;
       const c = C.cost(s, rep);
-      if (s.signal >= c && (!once || c < 0.35 * C.cost(s, once))) C.buy(s, rep.id);
+      if (s.signal >= c && (!once || c < 0.35 * C.cost(s, once))) {
+        C.buy(s, rep.id);
+        if (rep.id === 'cell' && s.lv.cell === 1) marks.cell1 = s.t;
+      }
       else break;
     }
 
@@ -170,7 +192,7 @@ export function runBot(C: CoreModule, s: State): BotRun {
 }
 
 const NAMES: Record<string, string> = {
-  solve_and: 'AND solved', solve_or: 'OR solved', solve_nand: 'NAND solved',
+  solve_and: 'AND solved', cell1: 'First photocell', solve_or: 'OR solved', solve_nand: 'NAND solved',
   solve_cloud: 'Cloud solved', solve_gap: 'Narrow gap solved', solve_drift: 'Drift solved',
   p_or: 'OR bought', p_nand: 'NAND bought', p_cloud: 'Cloud bought',
   p_gap: 'Narrow gap bought', p_drift: 'Drift bought',
