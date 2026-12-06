@@ -531,8 +531,9 @@ function renderLog(): void {
 }
 const dsName = (d: DatasetId) => C.DS[d].name;
 function renderDs(): void {
-  const L = C.avail(S), lab = S.phase === 'lab';
-  $('dss').innerHTML = L.length > 1
+  // shown when there is a choice, or a way back to where you earn from a review's dataset
+  const L = C.chips(S), lab = S.phase === 'lab';
+  $('dss').innerHTML = L.length > 1 || (L.length && !L.includes(S.ds))
     ? L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
     : '';
 }

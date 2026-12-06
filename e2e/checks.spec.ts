@@ -148,8 +148,8 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   await expect(page.locator('#end')).toBeHidden();
   await expect(page.locator('#fire')).toBeEnabled();
   await expect(page.locator('main')).not.toHaveClass(/locked/);
-  await page.click('[data-d="and"]');
-  expect((await state(page)).ds).toBe('and');
+  await page.click('[data-d="noisy"]');
+  expect((await state(page)).ds).toBe('noisy');
 
   // the winter waits in the panel; entering it closes the lab
   await page.click('#winter');
@@ -164,12 +164,23 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
   await expect(page.locator('#log li').first()).toContainText('Lighthill');
 });
 
+test('Act 0 has no dataset chooser: buying a problem switches to it', async ({ page }) => {
+  await jump(page, 'cloud');
+  await expect(page.locator('[data-d]')).toHaveCount(0);
+  await setState(page, { signal: 1e6, solved: { ...(await state(page)).solved, cloud: true } });
+  await page.click('[data-u="p_gap"]');
+  expect((await state(page)).ds).toBe('gap');
+  await expect(page.locator('[data-d]')).toHaveCount(0);
+});
+
 test('Act 1: a Navy review opens with the perceptron, holds on its dataset, and pays in signal and Hype', async ({ page }) => {
   await jump(page, 'ptron');
   await expect(page.locator('#review')).toBeVisible();
   await expect(page.locator('#rvtext')).toHaveText('Review 1 of 9: hold 100% on Narrow gap.');
   await expect(page.locator('#rvgo')).toBeHidden(); // already on Narrow gap
-  await page.click('[data-d="and"]');
+  // Act 1's chooser offers where you earn (Drift); the review's clean dataset is reached from the review
+  await expect(page.locator('[data-d]')).toHaveText(['Drift ×4.5 ✓']);
+  await page.click('[data-d="drift"]');
   await expect(page.locator('#rvlab')).toHaveText('Paused: switch to Narrow gap');
   await page.click('#rvgo');
   expect((await state(page)).ds).toBe('gap');

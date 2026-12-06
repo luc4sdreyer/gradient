@@ -400,6 +400,31 @@ describe('Act 1: the Widrow–Hoff rule and its dial', () => {
   });
 });
 
+describe('the dataset chooser: only where a choice matters', () => {
+  test('Act 0 offers none: each problem bought is the one you play', () => {
+    const s = withProblem('gap');
+    s.has.p_drift = true;
+    assert.deepEqual(C.chips(s), []);
+    s.has.hebb = true;
+    assert.deepEqual(C.chips(s), []);
+  });
+
+  test('Act 1 offers Drift and the overlapping datasets, not the clean problems reviews send you to', () => {
+    const s = act1('gap');
+    assert.deepEqual(C.chips(s), ['drift', 'noisy', 'hydro', 'radar']);
+    s.has.p_cloud = true;
+    C.choose(s, 'cloud');
+    assert.equal(s.ds, 'cloud', 'a review can still send you there');
+  });
+
+  test('the winter and spring offer every problem', () => {
+    const s = act1('noisy', { wall: true });
+    C.enterWinter(s);
+    s.has.p_island = true;
+    assert.deepEqual(C.chips(s), C.avail(s));
+  });
+});
+
 describe('Act 1: Navy reviews and Hype', () => {
   /** just after buying the perceptron */
   const fresh1 = (): State => {

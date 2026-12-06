@@ -136,8 +136,9 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       if (C.checkSolve(s)) marks['solve_' + s.ds] = s.t;
     }
 
-    // be the learning rule: refit to what has been seen, probe near the line
-    if (C.rule(s) === 0 && !s.solved[s.ds] && since > play.read) {
+    // be the learning rule: refit to what has been seen, probe near the line; Drift's boundary
+    // keeps turning, so keep chasing it after it is solved
+    if (C.rule(s) === 0 && (!s.solved[s.ds] || s.ds === 'drift') && since > play.read) {
       fitT += DT;
       probeT += DT;
       if (fitT >= play.refit) {
@@ -179,17 +180,13 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     if (ev.includes('thaw')) { marks.thaw = s.t; break; }
     if (s.phase === 'lab' && s.wall && s.t - marks.wall! >= CARD && C.enterWinter(s)) marks.enter = s.t;
 
-    // choose a dataset: the next unsolved problem, else the best-paying one
-    const av = C.avail(s), unsolved = av.find(d => C.DS[d].need && !s.solved[d]);
+    // choose a dataset, as the chooser allows: none in Act 0; in Act 1 the open review's, else the best payer
+    const av = C.avail(s);
     if (s.phase !== 'lab') {
       const pick = av.find(d => !s.solved[d]) ?? av[av.length - 1];
       if (pick && pick !== s.ds && s.phase === 'winter') C.choose(s, pick);
-    } else if (C.rule(s) === 0) {
-      if (unsolved) C.choose(s, unsolved);
-      else {
-        const b = av.filter(d => d !== 'drift').pop();
-        if (b && b !== s.ds) C.choose(s, b);
-      }
+    } else if (!s.has.ptron) {
+      // Act 0 has no chooser: buying a problem switches to it
     } else {
       // the open review's dataset, else the best payer for the rules owned
       const best = s.has.lms && s.has.radar ? 'radar' : s.has.lms && s.has.hydro ? 'hydro' : s.has.noisy ? 'noisy' : av.filter(d => C.LADDER.includes(d)).pop();

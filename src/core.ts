@@ -479,6 +479,15 @@ export const avail = (s: State): DatasetId[] => {
   return LADDER.filter(k => k === 'and' || s.has[`p_${k as Exclude<LadderId, 'and'>}`])
     .concat((['noisy', 'hydro', 'radar', 'xor'] as const).filter(d => s.has[d]));
 };
+/** the datasets offered in the chooser. Act 0 has none: each problem bought is the one you play,
+    and going back never pays. Act 1 offers only where you earn: Drift, the best of the ladder,
+    and the overlapping datasets; a review's clean dataset is reached from the review itself.
+    The winter and spring offer every problem. `choose` still accepts anything in `avail`. */
+export const chips = (s: State): DatasetId[] => {
+  if (s.phase !== 'lab') return avail(s);
+  if (!s.has.ptron) return [];
+  return avail(s).filter(d => d === 'drift' || d === 'noisy' || d === 'hydro' || d === 'radar');
+};
 export const cost = (s: State, u: Upgrade): number => (u.once ? u.base : u.base * u.rate ** s.lv[u.id]);
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
 export const visible = (s: State, u: Upgrade): boolean => u.phase === s.phase && !owned(s, u) && (!u.req || u.req(s));
