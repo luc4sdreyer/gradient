@@ -3,8 +3,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core.ts';
-import type { DatasetId, LadderId, Point, SpringId, State, Weights, WinterId } from '../src/core.ts';
-import { wiring, PLAN } from '../tools/bot.ts';
+import type { DatasetId, LadderId, Point, SpringId, State, Weights } from '../src/core.ts';
+import { PLAN } from '../tools/bot.ts';
 
 const rnd = () => C.rng(99);
 const bestLine = (ds: DatasetId): Weights => [...C.BEST[ds]!.w];
@@ -564,11 +564,16 @@ describe('the winter: a phase change, not a reset', () => {
     C.enterWinter(s);
     return s;
   };
-  const WIRED = wiring(C);
-  const wire = (s: State, id: WinterId, comb = WIRED[id].comb) => {
-    C.choose(s, id);
-    WIRED[id].h.forEach((w, i) => C.setUnit(s, i, [...w]));
-    C.setComb(s, comb);
+  const winterAll = (): State => {
+    const s = inWinter();
+    Object.assign(s.has, { p_island: true, p_ell: true });
+    return s;
+  };
+  const unitUp = C.UP.find((u): u is C.RepeatUpgrade => u.id === 'unit')!;
+  /** lets the output settle on its weights */
+  const settle = (s: State, sec = 2) => {
+    const r = rnd();
+    for (let k = 0; k < sec * 10; k++) C.tick(s, 0.1, r);
   };
 
   test('can only be entered once Act 1 is over', () => {
@@ -578,55 +583,101 @@ describe('the winter: a phase change, not a reset', () => {
     assert.equal(C.enterWinter(s), false, 'only once');
   });
 
-  test('closes the lab: signal and Insight start at zero, the photocells stop, lab upgrades are gone', () => {
+  test('closes the lab: signal and Insight start at zero, the photocells stop, a mainframe fires blind', () => {
     const s = inWinter();
     assert.equal(s.phase, 'winter');
     assert.equal(s.ds, 'xor');
     assert.equal(s.signal, 0);
     assert.equal(s.insight, 0);
-    assert.equal(C.rate(s), 0);
+    assert.equal(C.rate(s), C.K.MAINFRAME);
     C.tick(s, 60, rnd());
     assert.equal(s.signal, 0);
-    assert.equal(s.insight, 0, 'nothing advances on its own');
-    assert.deepEqual(C.UP.filter(u => C.visible(s, u)).map(u => u.id), [], 'nothing for sale until XOR is solved');
-    assert.equal(C.offline(s, 3600), 0);
+    assert.ok(s.insight > 0, 'the starting network is above break-even, so the mainframe earns');
+    assert.deepEqual(C.UP.filter(u => C.visible(s, u)).map(u => u.id), ['unit'], 'only random units until XOR is solved');
+    const was = s.insight;
+    assert.ok(C.offline(s, 3600) > 0, 'the mainframe earns while you are away');
+    assert.ok(s.insight > was);
     assert.equal(s.solved.drift, true, 'what you learned stays');
     assert.equal(s.total, 4e6);
   });
 
-  test('a new network starts as level lines that cannot do XOR', () => {
-    const s = inWinter();
-    assert.equal(C.net(s)!.h.length, 2);
-    assert.ok(C.accuracy(s) <= 0.75);
+  test('a new network: the problem\'s first random units, seeded, the output already settled, above break-even and far from solved', () => {
+    const s = winterAll();
+    for (const id of C.WINTER_LADDER) {
+      C.choose(s, id);
+      const n = C.net(s)!;
+      assert.equal(n.h.length, C.WINTER[id].start);
+      assert.deepEqual(n, C.randomNet(id), 'the same units every time');
+      assert.equal(n.trained, false);
+      assert.ok(C.accuracy(s) > 0.6 && C.accuracy(s) < 0.9, `${id} starts at ${C.accuracy(s)}`);
+    }
   });
 
-  test('a known hand-wiring solves each problem, and the wrong output combiner does not', () => {
+  test('random units are bought per problem at rising prices, with Insight, up to a cap', () => {
+    const s = winterAll();
+    s.insight = 1e9;
+    const price = () => C.cost(s, unitUp);
+    assert.equal(price(), C.WINTER.xor.unit);
+    assert.equal(C.buy(s, 'unit'), true);
+    assert.equal(C.level(s, unitUp), C.WINTER.xor.start + 1);
+    assert.equal(s.insight, 1e9 - C.WINTER.xor.unit);
+    assert.ok(Math.abs(price() - C.WINTER.xor.unit * unitUp.rate) < 1e-9);
+    C.choose(s, 'island');
+    assert.equal(price(), C.WINTER.island.unit, 'each problem has its own units and prices');
+    while (C.buy(s, 'unit'));
+    assert.equal(C.net(s)!.h.length, C.K.MAXR);
+    assert.equal(C.visible(s, unitUp), false);
+    C.choose(s, 'xor');
+    assert.equal(C.net(s)!.h.length, C.WINTER.xor.start + 1, 'XOR keeps its own');
+  });
+
+  test('a new unit has no say until the output settles on it, within a second', () => {
     const s = inWinter();
-    Object.assign(s.has, { p_island: true, p_ell: true });
-    const target: Record<WinterId, number> = { xor: 0.99, island: 1, ell: 1 };
+    s.insight = 1e9;
+    const before = C.accuracy(s);
+    C.buy(s, 'unit');
+    const n = C.net(s)!;
+    assert.equal(n.o[n.h.length - 1], 0);
+    assert.equal(C.accuracy(s), before, 'nothing changes the instant you buy');
+    settle(s, 1);
+    assert.ok(Math.abs(n.o[n.h.length - 1]! - n.fit![n.h.length - 1]!) < 0.02);
+  });
+
+  test('accuracy climbs as units are bought, never dipping: each problem reaches 95% within 16 units', () => {
+    const s = winterAll();
+    s.insight = 1e9;
     for (const id of C.WINTER_LADDER) {
-      wire(s, id);
-      assert.ok(C.accuracy(s) >= target[id], `${id}: ${C.accuracy(s)}`);
-      wire(s, id, WIRED[id].comb === 'and' ? 'or' : 'and');
-      assert.ok(C.accuracy(s) < 0.9, `${id} with the wrong combiner: ${C.accuracy(s)}`);
+      C.choose(s, id);
+      let best = C.accuracy(s), at95 = 0;
+      for (let k = C.WINTER[id].start; k < 24; k++) {
+        C.buy(s, 'unit');
+        settle(s);
+        const a = C.accuracy(s);
+        assert.ok(a >= best - 0.005, `${id} dipped from ${best} to ${a} at ${k + 1} units`);
+        best = Math.max(best, a);
+        if (!at95 && a >= 0.95) at95 = k + 1;
+      }
+      assert.ok(at95 && at95 <= 16, `${id} reached 95% at ${at95} units`);
     }
   });
 
   test('your own correct samples earn Insight; mistakes cost 1.5× and Insight never goes negative', () => {
     const s = inWinter();
-    wire(s, 'xor');
+    const D = C.DATA.xor, ok = D.findIndex(p => C.predict(s, p) === p.t);
     const v = C.value(s);
     assert.equal(v, C.WINTER.xor.val);
-    C.fire(s, 1, () => 0.001, true); // sample 0: a red point in the band
+    C.fire(s, 1, () => (ok + 0.5) / D.length, true);
     assert.equal(s.insight, v);
     assert.equal(s.signal, 0, 'signal stays at zero');
-    wire(s, 'xor', 'or');
+    const n = C.net(s)!;
+    n.o = n.o.map(() => 0);
+    n.fit = [...n.o];
     s.insight = 1;
-    C.fire(s, 20, rnd(), true);
-    assert.equal(s.insight, 0);
+    C.fire(s, 40, rnd(), true);
+    assert.equal(s.insight, 0, 'a network that says red everywhere loses on XOR');
   });
 
-  test('winter problems are solved by streak only in the winter: the lab\'s XOR can never be solved', () => {
+  test('winter problems are solved by streak only in the winter, and remember how many units it took', () => {
     const lab = afterDemo();
     lab.streak = 500;
     assert.equal(C.checkSolve(lab), false);
@@ -634,13 +685,14 @@ describe('the winter: a phase change, not a reset', () => {
     s.streak = C.WINTER.xor.need;
     assert.equal(C.checkSolve(s), true);
     assert.equal(s.solved.xor, true);
+    assert.equal(s.wunits.xor, C.WINTER.xor.start);
   });
 
   test('the research chain is paid in Insight and follows the problems', () => {
     const s = inWinter();
     s.signal = 1e12;
     s.insight = 1e6;
-    const buyable = () => C.UP.filter(u => C.visible(s, u)).map(u => u.id).sort();
+    const buyable = () => C.UP.filter(u => C.visible(s, u) && u.id !== 'unit').map(u => u.id).sort();
     assert.deepEqual(buyable(), []);
     s.solved.xor = true;
     assert.deepEqual(buyable(), ['p_island', 'r_linn']);
@@ -659,6 +711,46 @@ describe('the winter: a phase change, not a reset', () => {
     s.insight = 0;
     assert.equal(C.buy(s, 'r_rumel'), false, 'unaffordable');
   });
+
+  test('Linnainmaa rewires the weakest unit every few seconds and keeps only what helps: accuracy rises and never falls', () => {
+    const s = inWinter();
+    s.insight = 1e9;
+    C.buy(s, 'unit');
+    C.buy(s, 'unit');
+    settle(s);
+    const start = C.accuracy(s), n = C.net(s)!;
+    s.has.r_linn = true;
+    const r = rnd();
+    let best = start;
+    for (let k = 0; k < 1800; k++) {
+      C.tick(s, 0.1, r);
+      if (k % 10 === 9) {
+        assert.ok(C.accuracy(s) >= best - 1e-9, `fell from ${best} to ${C.accuracy(s)}`);
+        best = C.accuracy(s);
+      }
+    }
+    assert.equal(n.h.length, 4, 'rewiring replaces units, it does not add them');
+    assert.ok((n.edits ?? 0) > 2 + 2, 'some rewirings were kept');
+    assert.ok(C.accuracy(s) >= start + 0.1, `3 minutes took XOR from ${start} to ${C.accuracy(s)} with 4 units`);
+  });
+
+  test('Werbos: every line drifts down the gradient, and a graduate student fires on their own', () => {
+    const s = winterAll();
+    s.insight = 1e9;
+    C.choose(s, 'ell');
+    C.buy(s, 'unit');
+    C.buy(s, 'unit');
+    settle(s);
+    const start = C.accuracy(s), n = C.net(s)!, lines = JSON.stringify(n.h);
+    s.has.r_werbos = true;
+    assert.equal(C.rate(s), C.K.MAINFRAME + C.K.STUDENT);
+    s.insight = 0;
+    settle(s, 60);
+    assert.notEqual(JSON.stringify(n.h), lines, 'the lines moved');
+    assert.ok(C.accuracy(s) > start, `the L went from ${start} to ${C.accuracy(s)}`);
+    assert.ok(s.insight > 0);
+    assert.equal(s.streak, 0, 'only your own Fire proves a problem');
+  });
 });
 
 describe('backpropagation (the spring)', () => {
@@ -669,7 +761,7 @@ describe('backpropagation (the spring)', () => {
     Object.assign(s.solved, { xor: true, island: true, ell: true });
     Object.assign(s.has, { p_island: true, p_ell: true, r_linn: true, r_werbos: true });
     s.ds = 'ell';
-    s.insight = 1200;
+    s.insight = C.UP.find(u => u.id === 'r_rumel')!.base;
     return s;
   };
 

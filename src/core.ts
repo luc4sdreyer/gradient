@@ -8,8 +8,10 @@
      In Act 1 the Navy reviews your progress and Hype climbs with every claim; the Widrow–Hoff
      rule and its learning-rate dial handle data no line can separate. Ends with the Navy
      demonstration, which drains signal and Hype and closes Act 1.
-   - winter: 1969–1986. The machines are gone. You wire hidden layers by hand, and correct
-     samples earn Insight, which buys the research that leads to backpropagation.
+   - winter: 1969–1986. The machines are gone. Nobody can train a hidden layer, so you buy units
+     wired at random, as Rosenblatt's Mark I was, and the output learns how much to trust each.
+     Correct samples earn Insight, which buys more units and the research that leads to
+     backpropagation.
    - spring: 1986–1990, Act 2's first chapter. Backprop trains the network; you design it (units,
      layers, the learning rate, the data) and prove it on held-out test points. Proofs and their
      citations earn Insight, which buys new problems, research, data and faster workstations. */
@@ -26,7 +28,7 @@ export interface Point { x: number; y: number; t: Label }
 
 export type Phase = 'lab' | 'winter' | 'spring';
 export type LadderId = 'and' | 'or' | 'nand' | 'cloud' | 'gap' | 'drift';
-/** the problems of the winter, solved with hand-wired hidden layers */
+/** the problems of the winter, solved with random hidden layers */
 export type WinterId = 'xor' | 'island' | 'ell';
 /** Act 1's overlapping data, where the Widrow–Hoff rule beats the perceptron */
 export type OverlapId = 'noisy' | 'hydro' | 'radar';
@@ -38,15 +40,13 @@ export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
 export type SpringProblemId = `p_${Exclude<SpringId, 'xor'>}`;
 export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel' | 'r_deep';
 /** lab: photocell, amplifier, patch panel; spring: workstation speed, training data */
-export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data';
+export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'unit';
 /** Act 1's press upgrades, in the order they go on sale */
 export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
 export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
-/** how a hand-wired output unit combines its hidden units: red where all of them say red, or any */
-export type Combiner = 'and' | 'or';
 /** `beat:<id>` is a story beat of the Navy demonstration; review events are Act 1's Navy reviews */
 /** `proved` is a spring problem's first proof, `leaner` a later proof with fewer units */
 export type TickEvent = 'solved' | `beat:${string}` | 'wall' | 'thaw' | 'opened' | 'passed' | 'missed' | 'proved' | 'leaner';
@@ -68,8 +68,9 @@ export interface WinterProblem {
   val: number;
   /** correct samples in a row that prove it solved */
   need: number;
-  /** hidden units (lines) you wire by hand */
-  units: number;
+  /** random hidden units it starts with, and the Insight price of the first one bought */
+  start: number;
+  unit: number;
   brief: string;
 }
 
@@ -143,26 +144,32 @@ export interface Review {
 }
 
 /** A network with one or two hidden layers. Each first-layer unit is a line, in the same form as
-    Act 0's. In the winter the units are threshold units and the output is wired by hand (`comb`);
-    in the spring they are smooth (tanh, sigmoid output) and backprop trains `h`, `h2` and `o`. */
+    Act 0's. In the winter the units are threshold units wired at random and never trained (until
+    Werbos nudges them), and only the output weights `o` learn, settling towards `fit`; in the
+    spring the units are smooth (tanh, sigmoid output) and backprop trains `h`, `h2` and `o`. */
 export interface Net {
   h: Weights[];
   /** the second hidden layer, if any: per unit, a weight for each first-layer unit, then the bias */
   h2?: number[][];
   /** output weights, one per unit of the last hidden layer, then the bias (trained nets only) */
   o: number[];
-  comb: Combiner;
+  /** the winter: the output weights Widrow–Hoff settles on for these units (recomputed when they
+      change), the unit last bought or rewired, and how many such changes there have been */
+  fit?: number[];
+  last?: number;
+  edits?: number;
   trained: boolean;
   /** training epochs run so far, and fractional epochs carried to the next tick */
   epochs: number;
   carry: number;
-  /** the spring: how many sets of starting weights have been drawn, and the last epoch's loss */
+  /** how many sets of starting weights (spring) or random units (winter) have been drawn, and the
+      last epoch's loss (spring) */
   draw?: number;
   loss?: number;
 }
 
 export interface State {
-  v: 8;
+  v: 9;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -192,6 +199,8 @@ export interface State {
   reviews: number;
   /** the networks of the winter and spring, one per problem */
   nets: Partial<Record<WinterId | SpringId, Net>>;
+  /** the random units each winter problem was solved with */
+  wunits: Partial<Record<WinterId, number>>;
   /** the spring: backprop's learning rate, whether training runs, test evaluations passed in a row
       and game time since the last one, and the fewest hidden units each problem was proved with */
   lr: number;
@@ -256,9 +265,9 @@ export const LADDER: readonly DatasetId[] = ['and', 'or', 'nand', 'cloud', 'gap'
 export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell'];
 export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
 export const WINTER: Record<WinterId, WinterProblem> = {
-  xor: { val: 1, need: 20, units: 2, brief: 'XOR again. One line tops out at 75%, but two lines and an output unit can do it: find the band.' },
-  island: { val: 1.5, need: 30, units: 3, brief: 'A red island in a blue sea. Fence it in: three lines, and red only where every line says red.' },
-  ell: { val: 2, need: 40, units: 2, brief: 'An L of red around a blue corner. This time red is wherever any line says red.' },
+  xor: { val: 1, need: 30, start: 2, unit: 12, brief: 'XOR again, the problem that ended Act 1. Two random lines will not do it; a dozen might.' },
+  island: { val: 1.5, need: 40, start: 2, unit: 25, brief: 'A red island in a blue sea. Most of it is sea, so even a poor network earns; fencing the island in takes many more units.' },
+  ell: { val: 2, need: 50, start: 2, unit: 40, brief: 'An L of red around a blue corner: two arms, and units cost more here.' },
 };
 export const SPRING_LADDER: readonly SpringId[] = ['xor', 'rings', 'moons', 'spiral', 'checker'];
 export const isSpringId = (d: DatasetId): d is SpringId => (SPRING_LADDER as readonly DatasetId[]).includes(d);
@@ -359,6 +368,7 @@ function makeData(id: DatasetId): Point[] {
       else [x, y] = [t * 0.36 + gauss(r) * 0.5, -t * 0.3 + gauss(r) * 0.5];
     } else if (id === 'xor') {
       const q = P.length % 4, sx = q & 1 ? 1 : -1, sy = q & 2 ? 1 : -1;
+      // tight enough that each blue corner can be fenced off from both red ones by a margin
       x = sx * 0.5 + gauss(r) * 0.17;
       y = sy * 0.5 + gauss(r) * 0.17;
       t = sx * sy > 0 ? 1 : -1;
@@ -481,11 +491,13 @@ export const UP: Upgrade[] = [
   { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab,
     req: s => !!s.has.pr_congress && s.reviews >= REVIEWS.length },
   // the winter: problems and the research chain to backpropagation, paid in Insight
-  { id: 'p_island', name: 'Problem: Island', desc: `Three units, one closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'p_ell', name: 'Problem: L', desc: `Two units joined the other way. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
-  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train a network’s hidden units.', base: 520, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
-  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and the hidden layer trains itself. Ends the winter.', base: 1200, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
+  { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line. The output learns how much to trust it.', base: 0, rate: 1.3, ...cold,
+    req: s => { const n = net(s); return !!n && !n.trained && n.h.length < K.MAXR; } },
+  { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
+  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 700, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what a dozen random ones did. Ends the winter.', base: 2500, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
   // the spring: Act 2's first chapter, paid in Insight from proofs and citations
   { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second.', base: 50, rate: 2.5, ...warm, req: s => s.proved.xor !== undefined },
   sprob('rings', 80, 'xor', 'A closed boundary: more units bend it into a loop.'),
@@ -531,6 +543,15 @@ export const K = {
   LR: 1,
   LR_MIN: 0.03,
   LR_MAX: 30,
+  /** the winter: random units per problem at most; how fast the output settles on its weights
+      (per second); the mainframe's and Werbos's graduate student's samples per second; seconds
+      between Linnainmaa's rewirings; Werbos's step along the gradient, per second */
+  MAXR: 40,
+  SETTLE: 4,
+  MAINFRAME: 1,
+  STUDENT: 2,
+  PRUNE: 15,
+  NUDGE: 0.03,
   EPOCHS: 20,
   LEARNED: 0.97,
   /** the spring: each workstation multiplies epochs per second by WS; units per layer at most
@@ -574,9 +595,9 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 8, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0 }, has: {}, solved: {},
+  v: 9, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, unit: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
-  nets: {}, lr: K.LR, train: true, rounds: 0, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
+  nets: {}, wunits: {}, lr: K.LR, train: true, rounds: 0, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, last: 0, log: [],
 });
 
@@ -606,7 +627,13 @@ export const chips = (s: State): DatasetId[] => {
   if (!s.has.ptron) return [];
   return avail(s).filter(d => d === 'drift' || d === 'noisy' || d === 'hydro' || d === 'radar');
 };
-export const cost = (s: State, u: Upgrade): number => (u.once ? u.base : u.base * u.rate ** s.lv[u.id]);
+/** a repeatable's level: random units are counted per winter problem, the rest across the game */
+export const level = (s: State, u: RepeatUpgrade): number => (u.id === 'unit' ? net(s)?.h.length ?? 0 : s.lv[u.id]);
+export const cost = (s: State, u: Upgrade): number => {
+  if (u.once) return u.base;
+  if (u.id === 'unit') return isWinterId(s.ds) ? WINTER[s.ds].unit * u.rate ** (level(s, u) - WINTER[s.ds].start) : Infinity;
+  return u.base * u.rate ** s.lv[u.id];
+};
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
 export const visible = (s: State, u: Upgrade): boolean =>
   u.phase === s.phase && !owned(s, u) && (u.once || u.max === undefined || s.lv[u.id] < u.max) && (!u.req || u.req(s));
@@ -618,10 +645,121 @@ export const out = (w: Weights, p: Point): Label => (w[0] * p.x + w[1] * p.y + w
 // ---------------------------------------------------------------------------------------------
 // Networks: hand-wired in the winter, trained by backprop in the spring
 
-/** the lines a new hand-wired network starts with: level, stacked, red side up */
-export function wiredNet(units: number): Net {
-  const h = Array.from({ length: units }, (_, i): Weights => [0, 1, -((i - (units - 1) / 2) * 0.5)]);
-  return { h, o: [], comb: 'and', trained: false, epochs: 0, carry: 0 };
+/* The winter's networks. Each problem draws its units from its own seeded sequence, so a run is
+   repeatable: unit k is a line through a random point of the data's box at a random angle, red on
+   one side. The output weights are what Widrow–Hoff settles on (least squares on the units' ±1
+   answers, a little ridge to keep them finite); `fit` caches them and `o` eases towards it. */
+const WINTER_SEEDS: Record<WinterId, number> = { xor: 458 * 7919, island: 94 * 7919, ell: 310 * 7919 };
+const BOXES: Partial<Record<WinterId, [number, number, number, number]>> = {};
+function box(id: WinterId): [number, number, number, number] {
+  const D = DATA[id], xs = D.map(p => p.x), ys = D.map(p => p.y);
+  return (BOXES[id] ??= [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]);
+}
+/** the k-th random unit of a winter problem */
+export function randomUnit(id: WinterId, k: number): Weights {
+  const r = rng(WINTER_SEEDS[id] + 104729 * k), b = box(id);
+  const a = r() * Math.PI * 2, px = b[0] + r() * (b[1] - b[0]), py = b[2] + r() * (b[3] - b[2]);
+  return [Math.cos(a), Math.sin(a), -(Math.cos(a) * px + Math.sin(a) * py)];
+}
+const says = (w: Weights, x: number, y: number): number => (w[0] * x + w[1] * y + w[2] >= 0 ? 1 : -1);
+/** the units' answers for each point, with a constant 1 for the bias */
+const answers = (h: readonly Weights[], D: readonly Point[]): number[][] => D.map(p => [...h.map(w => says(w, p.x, p.y)), 1]);
+/** least-squares output weights for these units, the squared error they leave and the points they get wrong */
+export function fitOutput(h: readonly Weights[], D: readonly Point[]): { o: number[]; err: number; wrong: number } {
+  const F = answers(h, D), n = h.length + 1;
+  const M = Array.from({ length: n }, (_, i) => {
+    const row = Array.from({ length: n + 1 }, () => 0);
+    for (let k = 0; k < F.length; k++) {
+      const f = F[k]!, fi = f[i]!;
+      for (let j = 0; j < n; j++) row[j]! += fi * f[j]!;
+      row[n]! += fi * D[k]!.t;
+    }
+    row[i]! += 0.5;
+    return row;
+  });
+  for (let i = 0; i < n; i++) {
+    let m = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(M[k]![i]!) > Math.abs(M[m]![i]!)) m = k;
+    [M[i], M[m]] = [M[m]!, M[i]!];
+    const pi = M[i]!;
+    for (let k = 0; k < n; k++) {
+      if (k === i) continue;
+      const rk = M[k]!, f = rk[i]! / pi[i]!;
+      if (f) for (let j = i; j <= n; j++) rk[j]! -= f * pi[j]!;
+    }
+  }
+  const o = M.map((r, i) => r[n]! / r[i]!);
+  let err = 0, wrong = 0;
+  F.forEach((f, k) => {
+    let z = 0;
+    for (let j = 0; j < n; j++) z += f[j]! * o[j]!;
+    err += (z - D[k]!.t) ** 2;
+    if ((z >= 0 ? 1 : -1) !== D[k]!.t) wrong++;
+  });
+  return { o, err, wrong };
+}
+/** a new winter network: the problem's first random units, the output already settled on them */
+export function randomNet(id: WinterId): Net {
+  const k = WINTER[id].start, h = Array.from({ length: k }, (_, i) => randomUnit(id, i)), { o } = fitOutput(h, DATA[id]);
+  return { h, o: [...o], fit: o, trained: false, epochs: 0, carry: 0, draw: k };
+}
+/** buys the next random unit for the current winter problem: no say in the output until it settles */
+function addUnit(s: State): void {
+  const n = net(s);
+  if (!n || n.trained || !isWinterId(s.ds)) return;
+  n.h.push(randomUnit(s.ds, n.draw ?? n.h.length));
+  n.draw = (n.draw ?? n.h.length - 1) + 1;
+  n.o.splice(n.h.length - 1, 0, 0);
+  delete n.fit;
+  n.last = n.h.length - 1;
+  n.edits = (n.edits ?? 0) + 1;
+}
+/** Linnainmaa: rewire the unit the output trusts least, and keep the new line only if it helps:
+    fewer points wrong, or as many and a smaller squared error */
+export function rewire(n: Net, id: WinterId): boolean {
+  const D = DATA[id], cur = fitOutput(n.h, D);
+  let m = 0;
+  for (let j = 1; j < n.h.length; j++) if (Math.abs(cur.o[j]!) < Math.abs(cur.o[m]!)) m = j;
+  const old = n.h[m]!;
+  n.h[m] = randomUnit(id, n.draw ?? n.h.length);
+  n.draw = (n.draw ?? n.h.length) + 1;
+  const next = fitOutput(n.h, D);
+  if (next.wrong > cur.wrong || (next.wrong === cur.wrong && next.err > cur.err)) {
+    n.h[m] = old;
+    return false;
+  }
+  // the swap is instant, so the output snaps to its new weights rather than easing
+  n.fit = next.o;
+  n.o = [...next.o];
+  n.last = m;
+  n.edits = (n.edits ?? 0) + 1;
+  return true;
+}
+/** Werbos: each unit's line moves a step down the gradient of the squared error, through a smooth
+    stand-in for its threshold (tanh of 8 times its signed distance); then the output refits */
+export function nudge(n: Net, id: WinterId, step: number): void {
+  const D = DATA[id], H = n.h.length, o = n.fit ?? n.o, g = n.h.map(() => [0, 0, 0]);
+  for (const p of D) {
+    let z = o[H]!;
+    const a = n.h.map((w, j) => {
+      const v = Math.tanh(8 * (w[0] * p.x + w[1] * p.y + w[2]));
+      z += o[j]! * v;
+      return v;
+    });
+    const e = z - p.t;
+    a.forEach((v, j) => {
+      const d = e * o[j]! * 8 * (1 - v * v), gj = g[j]!;
+      gj[0]! += d * p.x;
+      gj[1]! += d * p.y;
+      gj[2]! += d;
+    });
+  }
+  n.h.forEach((w, j) => {
+    for (let i = 0; i < 3; i++) w[i] = w[i]! - (step / D.length) * g[j]![i]!;
+    const m = Math.hypot(w[0], w[1]) || 1;
+    for (let i = 0; i < 3; i++) w[i] = w[i]! / m;
+  });
+  n.fit = fitOutput(n.h, D).o;
 }
 /** seeds for backprop's starting weights; XOR's is chosen so it learns in a watchable few seconds */
 export const BP_SEEDS: Record<SpringId, number> = { xor: 3 * 7919, rings: 5 * 7919, moons: 2 * 7919, spiral: 9 * 7919, checker: 4 * 7919 };
@@ -631,7 +769,7 @@ export function springNet(id: SpringId, draw = 0, h1 = 2, h2 = 0): Net {
   const r = rng(BP_SEEDS[id] + draw * 104729), g = () => r() * 2 - 1;
   const h = Array.from({ length: h1 }, (): Weights => [g(), g(), g() * 0.5]);
   let o = [...Array.from({ length: h1 }, () => g()), 0];
-  const n: Net = { h, o, comb: 'and', trained: true, epochs: 0, carry: 0, draw };
+  const n: Net = { h, o, trained: true, epochs: 0, carry: 0, draw };
   if (h2) {
     n.h2 = Array.from({ length: h2 }, () => [...Array.from({ length: h1 }, () => g() / Math.sqrt(h1)), 0]);
     o = [...Array.from({ length: h2 }, () => g()), 0];
@@ -661,8 +799,9 @@ function forward(n: Net, x: number, y: number): { a: number[]; b: number[] | nul
 /** the network's answer at (x, y) */
 export function netAt(n: Net, x: number, y: number): Label {
   if (n.trained) return forward(n, x, y).y >= 0.5 ? 1 : -1;
-  const says = n.h.map(w => w[0] * x + w[1] * y + w[2] >= 0);
-  return (n.comb === 'and' ? says.every(Boolean) : says.some(Boolean)) ? 1 : -1;
+  let z = n.o[n.h.length] ?? 0;
+  n.h.forEach((w, j) => { z += (n.o[j] ?? 0) * says(w, x, y); });
+  return z >= 0 ? 1 : -1;
 }
 /** One epoch of full-batch gradient descent on cross-entropy, at learning rate lr; returns the mean
     loss before the step. Weights are bounded so a runaway rate saturates instead of overflowing. */
@@ -705,7 +844,7 @@ export function trainEpoch(n: Net, D: readonly Point[], lr = K.LR): number {
 }
 /** the current problem's network, created on first use */
 export function net(s: State): Net | null {
-  if (s.phase === 'winter') return isWinterId(s.ds) ? (s.nets[s.ds] ??= wiredNet(WINTER[s.ds].units)) : null;
+  if (s.phase === 'winter') return isWinterId(s.ds) ? (s.nets[s.ds] ??= randomNet(s.ds)) : null;
   if (s.phase === 'spring') return isSpringId(s.ds) ? (s.nets[s.ds] ??= springNet(s.ds)) : null;
   return null;
 }
@@ -847,8 +986,10 @@ export const value = (s: State): number => {
   const g = margin(s);
   return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
 };
-/** photocell samples per second: the photocells stop when the lab closes */
-export const rate = (s: State): number => (s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : 0);
+/** samples fired per second without you: photocells in the lab; in the winter, the mainframe and
+    Werbos's graduate student */
+export const rate = (s: State): number =>
+  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME + (s.has.r_werbos ? K.STUDENT : 0) : 0;
 
 export function learn(s: State, p: Point): void {
   if (s.phase !== 'lab') return;
@@ -878,7 +1019,8 @@ export function learn(s: State, p: Point): void {
 
 /* scoring: a correct answer earns the sample's value, a mistake costs 1.5 times as much, so 60% accuracy is break-even.
    Every sample also extends or breaks the streak that proves a problem solved. In the lab the
-   earnings are signal; in the winter they are Insight, and only your own Fire earns any. */
+   earnings are signal; in the winter they are Insight, earned by your own Fire and the mainframe's,
+   and after Werbos a graduate student's. */
 
 /** hidden labels: while you are the learning rule on an unsolved problem, you only see labels of samples that were fired or probed */
 export const hiddenMode = (s: State): boolean => s.phase === 'lab' && !!DS[s.ds].hidden && rule(s) === 0 && !s.solved[s.ds];
@@ -953,6 +1095,7 @@ export function checkSolve(s: State): boolean {
   const n = need(s);
   if (!n || s.solved[s.ds] || s.streak < n) return false;
   s.solved[s.ds] = true;
+  if (s.phase === 'winter' && isWinterId(s.ds)) s.wunits[s.ds] = net(s)?.h.length ?? 0;
   s.streak = 0;
   return true;
 }
@@ -977,7 +1120,10 @@ export function buy(s: State, id: UpgradeId): boolean {
     const press = PRESS.find(pr => pr[0] === u.id);
     if (press) s.hype += press[2];
     if (u.id === 'r_rumel') thaw(s);
-  } else s.lv[u.id]++;
+  } else {
+    s.lv[u.id]++;
+    if (u.id === 'unit') addUnit(s);
+  }
   return true;
 }
 /** the Navy demonstration: as long and as public as the promise was loud */
@@ -989,16 +1135,6 @@ function startScene(s: State): void {
     beats: ['swing', ...(press.length ? press : ['papers']), 'minsky'], beat: 0,
   };
 }
-/** the hand-wired network's units, for the player to move */
-export function setUnit(s: State, i: number, w: Weights): void {
-  const n = net(s);
-  if (n && !n.trained && n.h[i]) n.h[i] = w;
-}
-export function setComb(s: State, comb: Combiner): void {
-  const n = net(s);
-  if (n && !n.trained) n.comb = comb;
-}
-
 /** Act 1 is over: the lab closes, signal is gone, and the winter begins on XOR */
 export function enterWinter(s: State): boolean {
   if (!s.wall || s.phase !== 'lab') return false;
@@ -1019,7 +1155,6 @@ function thaw(s: State): void {
   s.nets = {};
   s.ds = 'xor'; // the payoff: XOR learned on the screen where it failed
 }
-
 /** advances game time by dt: photocells fire, problems may be solved, the demonstration plays, networks train */
 export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
   const ev: TickEvent[] = [];
@@ -1080,6 +1215,22 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
       ev.push('wall');
     }
   }
+  /* the winter: the output settles on its weights; Linnainmaa rewires the weakest unit every
+     PRUNE seconds, and Werbos nudges every unit along the gradient */
+  const wn = s.phase === 'winter' && isWinterId(s.ds) ? net(s) : null;
+  if (wn && isWinterId(s.ds)) {
+    if (s.has.r_werbos) nudge(wn, s.ds, K.NUDGE * Math.min(dt, 1));
+    if (s.has.r_linn) {
+      wn.carry += dt / K.PRUNE;
+      for (let k = 0; k < 20 && wn.carry >= 1; k++) {
+        wn.carry -= 1;
+        rewire(wn, s.ds);
+      }
+      wn.carry = Math.min(wn.carry, 1);
+    }
+    const f = (wn.fit ??= fitOutput(wn.h, DATA[s.ds]).o), e = Math.min(1, K.SETTLE * dt);
+    wn.o = wn.o.map((v, j) => v + (f[j]! - v) * e);
+  }
   /* the spring: backprop trains the current problem's network while Train is on; citations pay
      Insight; every EVAL seconds the test set is checked, and ROUNDS passes in a row prove it */
   const nt = s.phase === 'spring' ? net(s) : null;
@@ -1115,17 +1266,22 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
 }
 /** backprop's passes over the data per second of game time */
 export const epochRate = (s: State): number => K.EPOCHS * K.WS ** s.lv.ws;
-/** offline progress: photocells earn at current accuracy in the lab, citations pay Insight in the
-    spring; nothing learns, nothing during the scene or in the winter. Returns what was earned. */
+/** offline progress: photocells earn signal and the winter's mainframe Insight, both at current
+    accuracy; citations pay Insight in the spring. Nothing learns, nothing during the scene.
+    Returns what was earned. */
 export function offline(s: State, sec: number): number {
   if (s.phase === 'spring') {
     const g = citations(s) * sec;
     s.insight += g;
     return g;
   }
-  if (s.scene || s.phase !== 'lab') return 0;
+  if (s.scene) return 0;
   const a = accuracy(s), g = rate(s) * (a - K.LOSS * (1 - a)) * value(s) * sec;
   if (g <= 0) return 0;
+  if (s.phase === 'winter') {
+    s.insight += g;
+    return g;
+  }
   s.signal += g;
   s.life += g;
   s.total += g;
