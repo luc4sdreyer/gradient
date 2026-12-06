@@ -1,0 +1,32 @@
+{
+  "milestones": {
+    "solve_and": 12,
+    "p_or": 30,
+    "solve_or": 44,
+    "p_nand": 75,
+    "solve_nand": 94,
+    "p_cloud": 136,
+    "solve_cloud": 161,
+    "p_gap": 225,
+    "solve_gap": 259,
+    "p_drift": 325,
+    "solve_drift": 347,
+    "hebb": 504,
+    "ptron": 618,
+    "noisy": 853,
+    "xor": 1093,
+    "wall": 1133,
+    "reset": 1313
+  },
+  "probes": {
+    "cloud": 19,
+    "gap": 29,
+    "drift": 21
+  },
+  "levels": {
+    "cell": 59,
+    "gain": 7,
+    "patch": 3
+  },
+  "insightGain": 7
+}

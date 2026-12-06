@@ -1,0 +1,164 @@
+// Drives the real page: Fire, line controls, probing, every Jump to stage, the Navy demonstration,
+// saving and offline progress. Ported from the prototype's interact.py, with assertions.
+import { test, expect, state, setState, jump, SAVE_KEY } from './fixtures.js';
+import * as C from '../src/core.js';
+
+const STAGES = {
+  and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
+  hebb: 'drift', ptron: 'gap', noisy: 'noisy', demo: 'noisy', winter: 'xor',
+};
+
+/** maps data coordinates (−1…1) to page pixels, as the page's geo() does */
+async function plot(page) {
+  const box = await page.locator('#cv').boundingBox();
+  const sc = Math.min(box.width, box.height) / 2 - 18;
+  return (x, y) => [box.x + box.width / 2 + x * sc, box.y + box.height / 2 - y * sc];
+}
+const unit = w => {
+  const m = Math.hypot(w[0], w[1]);
+  return { n: [w[0] / m, w[1] / m], b: w[2] / m, m };
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#era')).toHaveText(/Act 0/);
+});
+
+test('starts fresh in Act 0 on AND', async ({ page }) => {
+  const s = await state(page);
+  expect(s.ds).toBe('and');
+  expect(s.signal).toBe(0);
+  await expect(page.locator('#dsname')).toHaveText('AND');
+  await expect(page.locator('#log li').first()).toContainText('1943');
+});
+
+test('Fire and Space each fire one sample that counts toward the streak', async ({ page }) => {
+  await setState(page, { w: C.BEST.and.w });
+  await page.click('#fire');
+  expect((await state(page)).streak).toBe(1);
+  await page.evaluate(() => document.activeElement.blur()); // Space fires only when nothing has focus
+  await page.keyboard.press('Space');
+  expect((await state(page)).streak).toBe(2);
+  await expect(page.locator('#stk')).toHaveText('2 / 10');
+  expect((await state(page)).signal).toBeGreaterThan(0);
+});
+
+test('dragging the handle moves the line without turning it; the ring turns it, even far outside the plot', async ({ page }) => {
+  await jump(page, 'cloud');
+  const px = await plot(page);
+  const w0 = (await state(page)).w, u0 = unit(w0);
+  const hc = [-u0.b * u0.n[0], -u0.b * u0.n[1]];
+  const [hx, hy] = px(...hc);
+
+  // move: the normal is unchanged, and the line now runs through where the handle was dropped
+  await page.mouse.move(hx, hy);
+  await page.mouse.down();
+  await page.mouse.move(hx + 40, hy - 60, { steps: 8 });
+  await page.mouse.up();
+  const w1 = (await state(page)).w, u1 = unit(w1);
+  expect(u1.n[0]).toBeCloseTo(u0.n[0], 6);
+  expect(u1.n[1]).toBeCloseTo(u0.n[1], 6);
+  expect(u1.b).not.toBeCloseTo(u0.b, 2);
+  const sc = (px(1, 0)[0] - px(0, 0)[0]);
+  const hc1 = [hc[0] + 40 / sc, hc[1] + 60 / sc];
+  expect(u1.n[0] * hc1[0] + u1.n[1] * hc1[1] + u1.b).toBeCloseTo(0, 2);
+
+  // rotate: grab the ring on whichever side of the handle is inside the plot, sweep far outside
+  const dir = [u1.n[1], -u1.n[0]];
+  const ring = [1, -1].map(k => [hc1[0] + k * 0.42 * dir[0], hc1[1] + k * 0.42 * dir[1]])
+    .find(p => Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1);
+  const [rx, ry] = px(...ring);
+  await page.mouse.move(rx, ry);
+  await page.mouse.down();
+  for (let ang = 0; ang <= 180; ang += 20) {
+    const a = (ang * Math.PI) / 180;
+    await page.mouse.move(hx + 40 + 600 * Math.cos(a), hy - 60 - 600 * Math.sin(a));
+  }
+  await page.mouse.up();
+  const w2 = (await state(page)).w, u2 = unit(w2);
+  expect(w2.every(Number.isFinite)).toBe(true);
+  expect(u2.m).toBeCloseTo(u1.m, 6); // turning keeps the weights' size
+  // the pointer ended level with the handle, so the line is horizontal: the normal is vertical
+  expect(Math.abs(u2.n[0])).toBeLessThan(0.02);
+  // and it turned around the handle, which stays on the line
+  expect(u2.n[0] * hc1[0] + u2.n[1] * hc1[1] + u2.b).toBeCloseTo(0, 2);
+});
+
+test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
+  await jump(page, 'cloud');
+  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0 } });
+  const px = await plot(page);
+  const seen = s => Object.keys(s.seen.cloud ?? {}).length;
+  const before = await state(page);
+  for (const p of C.DATA.cloud.slice(0, 40)) await page.mouse.click(...px(p.x, p.y));
+  const after = await state(page);
+  const probes = seen(after) - seen(before);
+  expect(probes).toBeGreaterThan(20);
+  expect(before.signal - after.signal).toBeCloseTo(probes * Math.ceil(4 * C.DS.cloud.val), 6);
+  await expect(page.locator('#acclab')).toHaveText(`Accuracy on the ${seen(after)} labels you have seen`);
+});
+
+test('every Jump to stage loads without errors and lands on its dataset', async ({ page }) => {
+  for (const [stage, ds] of Object.entries(STAGES)) {
+    await jump(page, stage);
+    expect((await state(page)).ds, stage).toBe(ds);
+    await expect(page.locator('#dsname')).toHaveText(C.DS[ds].name);
+    await expect(page.locator('#jump')).toHaveValue('');
+  }
+});
+
+test('the Navy demonstration locks the lab, drains signal, then unlocks the winter and every dataset', async ({ page }) => {
+  await jump(page, 'demo');
+  await page.click('[data-sp="20"]');
+  await page.click('[data-u="xor"]');
+  await expect(page.locator('#fire')).toBeDisabled();
+  await expect(page.locator('#warn')).toContainText('Navy demonstration');
+  await expect(page.locator('main')).toHaveClass(/locked/);
+
+  await expect(page.locator('#winter')).toBeEnabled({ timeout: 10_000 }); // 40 s of game time at 20×
+  const s = await state(page);
+  expect(s.winter).toBe(true);
+  expect(s.signal).toBeLessThan(1); // photocells on XOR can only lose
+  await expect(page.locator('#fire')).toBeEnabled();
+  await expect(page.locator('main')).not.toHaveClass(/locked/);
+  await expect(page.locator('#log')).toContainText('Minsky and Papert');
+
+  // scenes, not traps: nothing stays locked
+  await page.click('[data-d="and"]');
+  expect((await state(page)).ds).toBe('and');
+
+  // entering the winter pays the Insight its button promises
+  await setState(page, { life: 49 * C.K.INS_DIV });
+  await expect(page.locator('#winter')).toHaveText('Enter the AI Winter · +7 Insight');
+  await page.click('#winter');
+  const k = await state(page);
+  expect(k.run).toBe(2);
+  expect(k.insight).toBe(7);
+});
+
+test('Wipe save starts over', async ({ page }) => {
+  await jump(page, 'noisy');
+  await page.click('#wipe');
+  const s = await state(page);
+  expect(s.ds).toBe('and');
+  expect(s.has).toEqual({});
+});
+
+test('progress is saved in the browser and survives a reload', async ({ page }) => {
+  await jump(page, 'gap');
+  await expect(page.locator('#saved')).toHaveText('Saved in this browser', { timeout: 8_000 });
+  await page.reload();
+  const s = await state(page);
+  expect(s.ds).toBe('gap');
+  expect(s.solved.cloud).toBe(true);
+});
+
+test('a save from an hour ago earns photocell signal offline', async ({ page }) => {
+  const s = { ...C.fresh(), w: C.BEST.and.w, lv: { cell: 10, gain: 0, patch: 0 }, saved: Date.now() - 3600e3 };
+  // planted before the page's scripts run: the old page saves over it as it unloads
+  await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(s)]);
+  await page.reload();
+  await expect(page.locator('#log li').first()).toContainText('Away 60 min: photocells earned');
+  // 10 photocells, an hour, every answer right at ×1.4 for the widest line
+  expect((await state(page)).signal).toBeGreaterThan(10 * 3600 * 1.39);
+});

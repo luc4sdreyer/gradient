@@ -1,0 +1,30 @@
+# Gradient
+
+Idle game about recursive self-improvement. Plain HTML and ES modules, no build step, pnpm.
+Read docs/handover.md for the design principles and the prototype's decision log before
+changing gameplay: each tuned value and rule there has a playtest reason.
+
+## Commands
+
+- `pnpm check`: unit tests, golden pacing test and browser checks. Run before every commit.
+- `pnpm test`: fast, Node only. `pnpm test:e2e`: headless Chromium.
+- `pnpm pace [--set "<js with core as C>"] [--snap] [--runs 2] [--write-baseline]`: pacing report.
+- `pnpm shots`: screenshots to shots/. Look at them after any visual change.
+- `pnpm dev`: serve on http://127.0.0.1:5173/.
+
+## Rules of the codebase
+
+- `src/core.js` holds every game rule and must stay pure (no window, document, timers or
+  Date.now). The bot, the unit tests and the page all run it; that's what makes pacing testable.
+- Economy changes: try them with `pnpm pace --set ...` first, then put the values into
+  src/core.js, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
+  src/playtest.js. Say in the commit how the milestone times moved.
+- The save key `gradient-proto-v5` and the state field `v: 5` (src/main.js, src/core.js
+  `fresh()`) go up together whenever the state shape changes.
+- Every work-in-progress build keeps the playtest tools: speed, Jump to, add resources.
+- Keep the look: the palette and type are defined in index.html's design comment and tokens.
+- Dependencies: pnpm only. pnpm-workspace.yaml enforces a 24-hour minimum release age,
+  `trustPolicy: no-downgrade` and no install scripts. Pin exact versions. CI actions are pinned
+  to commit SHAs.
+- Structural design decisions (the Act 2 design's open questions) are Lucas's: offer
+  alternatives side by side with a recommendation rather than building one unasked.

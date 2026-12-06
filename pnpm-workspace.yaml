@@ -1,0 +1,7 @@
+# Supply-chain protections: only install versions published at least 24 hours ago,
+# refuse versions published with weaker provenance than earlier ones,
+# and run no dependency install scripts unless listed here.
+minimumReleaseAge: 1440
+trustPolicy: no-downgrade
+strictDepBuilds: true
+onlyBuiltDependencies: []

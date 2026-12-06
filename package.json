@@ -1,0 +1,23 @@
+{
+  "name": "gradient",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An idle game about recursive self-improvement, from a 1943 threshold unit to the singularity",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node tools/serve.js",
+    "test": "node --test test/",
+    "test:e2e": "playwright test --project=checks",
+    "shots": "playwright test --project=shots",
+    "pace": "node tools/pace.js",
+    "check": "pnpm test && pnpm test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}
