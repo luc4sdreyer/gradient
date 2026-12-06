@@ -533,8 +533,9 @@ const dsName = (d: DatasetId) => C.DS[d].name;
 function renderDs(): void {
   // shown when there is a choice, or a way back to where you earn from a review's dataset
   const L = C.chips(S), lab = S.phase === 'lab';
+  // labelled like the Rule and Output groups: datasets in the lab, problems in the winter and spring
   $('dss').innerHTML = L.length > 1 || (L.length && !L.includes(S.ds))
-    ? L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
+    ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
     : '';
 }
 const HINT = {
