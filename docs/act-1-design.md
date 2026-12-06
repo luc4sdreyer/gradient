@@ -30,7 +30,7 @@ The Widrow–Hoff rule, also called the LMS rule (least mean squares) and the tr
 
 **What the player does:**
 
-- **Buy the rule.** "Widrow–Hoff rule (1960)" adds a switch between the two rules. The perceptron stays better on separable data, where it stops moving once it is right, so neither rule simply replaces the other.
+- **Buy the rule.** "Widrow–Hoff rule (1960)" adds a switch between the two rules, and both stay useful. On separable data the perceptron reaches 100% and stops moving, while Widrow–Hoff settles where the squared error is lowest, which can leave a point or two wrong, especially with outliers pulling the line. Reviews alternate between clean and overlapping data, so the switch is a real choice each time, not a one-off upgrade.
 - **Turn the dial.** A log-scale learning rate with a live error curve over recent samples. Too high and the line swings and the error explodes; too low and it crawls toward the answer while samples are wasted.
 - **Choose the data.** New overlapping datasets, where the rule and the dial decide whether a dataset pays at all.
 
@@ -49,16 +49,14 @@ Noisy blobs is too clean to show the difference. Chapter 2 needs the heavier ove
 | Dataset | Overlap | Point of it |
 | --- | --- | --- |
 | Noisy blobs | Light | Exists; now the first review's data |
-| Sonar pings | Medium (spread about 0.45) | Widrow–Hoff pays about 1.4× the perceptron |
+| Hydrophone contacts | Medium (spread about 0.45) | Widrow–Hoff pays about 1.4× the perceptron |
 | Radar clutter | Heavy (spread about 0.6), plus a few outliers far from their class | The perceptron barely breaks even; outliers punish a high learning rate |
-
-Act 2's content ladder uses sonar for its second problem (rings), so one of these names should change before both exist.
 
 ## Chapter 1 and 3 core: Navy reviews and Hype
 
 **Reviews.** The Office of Naval Research funds the lab and checks its progress. One review is open at a time: a dataset, an accuracy to hold and a deadline in game time, for example "hold 90% on Noisy blobs for 60 seconds before the next review". Passing pays a lump of signal and raises Hype. Missing the deadline costs Hype, not signal, and the review returns with the same target, so failing is a setback rather than a lock.
 
-**Hype.** A meter from 0 upward that multiplies signal per sample (start with ×(1 + Hype/10) and tune). It rises with passed reviews and press upgrades and never decays on its own, so it is a record of how much has been promised. Every Hype point also raises the next review's target a little: the bigger the claims, the harder the proof.
+**Hype.** A meter from 0 upward that multiplies signal per sample (start with ×(1 + Hype/10) and tune). It rises with passed reviews and press upgrades and never decays on its own, so it is a record of how much has been promised. Every Hype point also raises the next review's target: the bigger the claims, the harder the proof. This is the trap the act is about, and it may make the late reviews properly hard; a bit of challenge is wanted here.
 
 **Press upgrades (chapter 3).** One-time purchases that cost signal and add Hype, each with a newsreel line in the log. They are the act's late-game upgrades: the player buys their way into the promise.
 
@@ -75,7 +73,9 @@ Act 2's content ladder uses sonar for its second problem (rings), so one of thes
 
 The order is loose history: the 1958 press event and its newspaper coverage came first and the book in 1962. The humour comes from the claims outrunning the machine, in line with the decision that history should be accurate but not stiff.
 
-**The last review is XOR.** After the briefing, the final review asks for XOR, which no line can do. Buying it is the Navy demonstration as it works today: free, 40 seconds, the interface locked, signal draining to zero. What changes is that the Hype meter crashes with it, from its peak to zero, and the scene's three story lines quote the press upgrades the player bought, so a player who bought the New York Times hears it read back to them.
+**The last review is XOR.** After the briefing, the final review asks for XOR, which no line can do. Buying it starts the Navy demonstration: free, the interface locked, signal draining to zero, and the Hype meter crashing with it from its peak.
+
+**The fall scales with Hype.** The scene is as long as the rise was loud: a base of 20 seconds plus 5 per press upgrade bought (about 60 seconds with all eight), with one story line per upgrade, each quoting that upgrade's claim back to the player before the machine fails it. A player who bought the New York Times hears "conscious of its existence" read out while the line thrashes on XOR. Signal still ends at zero, so the scaling is in how long and how publicly it falls, not in what the winter starts with.
 
 ## Economy and pacing
 
@@ -98,7 +98,7 @@ The target is about 60 minutes from the perceptron to the demonstration for the 
 - **The dial needs an error signal.** Keep a moving average of squared error over recent samples for the curve; it also lets the bot tune the dial.
 - **The bot needs to play the act.** It must pick a rule, set the dial (a simple search: halve or double the rate when the error curve worsens or crawls) and chase reviews. The novice profile should tune more slowly and overshoot.
 - **Playtest tools.** Jump to gains the chapter starts (The rival rule, The promise), and the footer gets +Hype.
-- **The scene.** The demonstration's beats become templates filled from the press upgrades bought; the drain schedule is unchanged.
+- **The scene.** `K.SCENE` becomes a function of the press upgrades bought, and the beats become a list built from them; the drain still runs linearly from the starting signal to zero over the scene.
 
 ## Risks
 
@@ -109,12 +109,12 @@ The target is about 60 minutes from the perceptron to the demonstration for the 
 | Overlap with Act 2's contracts and credibility | Both acts would have targets that pay | Act 1 reviews are single, scripted and narrative; Act 2 contracts are slots you choose and keep. Hype and credibility are mirror images: one is promised, the other earned |
 | Hype multiplies income too hard | Exponential on exponential flattens the pacing | Hype adds linearly to a multiplier and is bounded by the number of upgrades and reviews |
 
-## Open questions
+## Decisions
 
-- [ ] **Should Hype raise review targets,** or only multiply income? Raising targets makes the trap literal but can stall a weak player.
-- [ ] **Does the perceptron stay useful after Widrow–Hoff,** or should the switch be one-way? Keeping both teaches that each rule has its job, but adds a choice that may not matter often.
-- [ ] **Does the demonstration's drain scale with Hype,** or stay a fixed 40 s to zero? Scaling adds nothing mechanically (signal always ends at zero) unless Hype changes what the winter starts with.
-- [ ] **Dataset names:** sonar appears in Act 2's ladder. Rename here or there.
+- **Hype raises review targets,** not only income. The late reviews may be hard; that is wanted.
+- **Both rules stay useful.** Reviews alternate between clean data (the perceptron's) and overlapping data (Widrow–Hoff's), so the switch is a choice each time.
+- **The demonstration scales with Hype:** longer, with one story line per press upgrade bought. Signal still ends at zero.
+- **Act 1's medium-overlap dataset is Hydrophone contacts,** leaving sonar to Act 2's ladder.
 
 ## Sources
 
