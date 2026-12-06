@@ -184,8 +184,9 @@ A 2–3 minute interlude: a newsreel and the three research purchases, paid with
 - **The network.** Each winter problem has its own hidden layer of threshold units. Unit k is a line through a random point of the data's box at a random angle, drawn from the problem's own seeded sequence, so a run is repeatable. Every problem starts with 2.
 - **The output.** It takes the units' ±1 answers and a bias, with the weights Widrow–Hoff settles on: least squares, solved directly, with a little ridge to keep them finite. A new unit starts with no say and the output eases onto its new weights in about a second, so a purchase visibly lands.
 - **Buying units.** "Random unit" is in the shop, bought for the problem in hand, up to 40. Prices grow ×1.3 per unit from 12 Insight on XOR, 25 on the island and 40 on the L. Each problem keeps its own units.
-- **Income.** As in Act 0: a correct sample earns the problem's value (×1, ×1.5, ×2, times 1.1 per problem solved), a mistake costs 1.5 times as much, so 60% breaks even. A time-shared mainframe fires 1 sample a second blind, offline too; your own Fire adds to it. Every network starts above break-even (XOR 72%, the island 84%, the L 79%), so the winter never starts at a dead stop.
-- **Solving.** Your own streak, as everywhere: 30 correct in a row on XOR, 40 on the island, 50 on the L. At 88% a 30-streak takes about 390 samples on average, at 95% about 70, so buying to the mid-90s is the better plan, without being forced.
+- **Units are the generator** (round 13). The mainframe runs every unit you have wired, on every problem, at half a sample a second each, so each purchase raises Insight per second at once, and units bought on a solved problem keep paying. Accuracy decides how much each sample earns.
+- **Income.** As in Act 0: a correct sample earns the problem's value (×1, ×1.5, ×2, times 1.1 per problem solved), a mistake costs 1.5 times as much, so 60% breaks even. The mainframe fires blind, offline too; your own Fire adds to it. Every network starts above break-even (XOR 72%, the island 84%, the L 79%), so the winter never starts at a dead stop.
+- **Solving.** Your own streak: 30 on XOR, 40 on the island, 50 on the L. In the winter a mistake takes one off the streak instead of breaking it (round 13), so any network above 50% gets there in time; a better one gets there faster (about 68 samples from XOR's starting 72%, 33 at 95%). The lab keeps the old rule, which Act 0's Cloud is built on. Solving is no longer what paces the winter: the prices of the next problem and the research are.
 - **No dips.** Least squares minimises squared error, not mistakes, so an extra unit can lower accuracy. The seeds were chosen so that each problem's sequence never loses more than half a point as units are bought:
 
 | Units | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 20 |
@@ -198,23 +199,23 @@ A 2–3 minute interlude: a newsreel and the three research purchases, paid with
 
 - Faint lines for the units, the shaded region for the network's answer, and wrong points circled. A unit just bought or rewired flashes in ink and fades over 1.5 s.
 - The network diagram that the spring uses, here showing the hidden layer growing and the output weights, the only thing that learns.
-- "XOR · 8 random units" above the plot, and "per second from the mainframe" under Insight, in red when the network is below break-even.
-- The backprop card and log compare: XOR needed so many random units in the winter, backprop needs 2.
+- "XOR · 8 random units" above the plot, and "per second from the mainframe" under Insight, rising with each unit bought, in red when the network is below break-even.
+- The backprop card and log compare: XOR ended the winter with so many random units, backprop needs 2.
 
 ### The research chain
 
 | Research | Cost | Requires | Effect |
 | --- | --- | --- | --- |
-| Reverse-mode differentiation (Linnainmaa, 1970) | 180 Insight | XOR solved | Every 15 s the unit with the smallest output weight is rewired at random. The new line is kept only if the network gets fewer points wrong (or as many, with a smaller squared error), so accuracy only ever rises. From 4 units it takes XOR from 82% to 91% in a minute and 99% in 3. |
-| Errors, propagated backwards (Werbos, 1974) | 700 Insight | Island solved | Every line moves down the gradient of the squared error, through a smooth stand-in for its threshold, and the output refits. A graduate student fires 2 samples a second. |
-| Backpropagation (Rumelhart, Hinton and Williams, 1986) | 2,500 Insight | L solved | Smooth units, all trained at once: the spring begins, and 2 units learn XOR on screen. |
+| Reverse-mode differentiation (Linnainmaa, 1970) | 650 Insight | XOR solved | Every 15 s the unit with the smallest output weight is rewired at random. The new line is kept only if the network gets fewer points wrong (or as many, with a smaller squared error), so accuracy only ever rises. From 4 units it takes XOR from 82% to 91% in a minute and 99% in 3. |
+| Errors, propagated backwards (Werbos, 1974) | 2,500 Insight | Island solved | Every line moves down the gradient of the squared error, through a smooth stand-in for its threshold, and the output refits. A graduate student fires 2 samples a second. |
+| Backpropagation (Rumelhart, Hinton and Williams, 1986) | 9,000 Insight | L solved | Smooth units, all trained at once: the spring begins, and 2 units learn XOR on screen. |
 
 ### Pacing
 
-The attentive bot spends 11:01 in the winter: XOR at 1:13 with 8 units, the island at 4:58 with 11, the L at 7:18 with 9, and backprop at 11:01. The novice spends 12:23. The Act 2 design budgets about 15 minutes. The blame winter took 6:37 and 8:05.
+With units as the generator and the softer streak (round 13), the problems cost 325 (island) and 1,100 (L) Insight. The attentive bot spends 10:51 in the winter: XOR solved at 0:19, the island at 2:09, the L at 4:56, backprop learning XOR at 10:51, with 11, 13 and 19 units at the end. The novice spends 11:50. The Act 2 design budgets about 15 minutes. Before round 13 it was 11:01 and 12:23; the blame winter took 6:37 and 8:05.
 
 ### What to watch in playtest
 
 - Whether buying units feels like a loop or a shopping list: the line flash and the diagram are the feedback.
 - Whether Linnainmaa's rewiring reads as the research working: one flash every 15 s and accuracy creeping up.
-- The stretch between Werbos and backprop (2.5 minutes for the bot) has nothing new to buy: the idle valley, or a dead stretch.
+- The stretch between Werbos and backprop (4:13 for the bot) offers only more units: since round 13 they raise output, so it should read as an idle climb rather than a dead stretch.

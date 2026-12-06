@@ -589,7 +589,7 @@ describe('the winter: a phase change, not a reset', () => {
     assert.equal(s.ds, 'xor');
     assert.equal(s.signal, 0);
     assert.equal(s.insight, 0);
-    assert.equal(C.rate(s), C.K.MAINFRAME);
+    assert.equal(C.rate(s), C.K.MAINFRAME * C.WINTER.xor.start, 'the mainframe runs the units you have');
     C.tick(s, 60, rnd());
     assert.equal(s.signal, 0);
     assert.ok(s.insight > 0, 'the starting network is above break-even, so the mainframe earns');
@@ -677,7 +677,7 @@ describe('the winter: a phase change, not a reset', () => {
     assert.equal(s.insight, 0, 'a network that says red everywhere loses on XOR');
   });
 
-  test('winter problems are solved by streak only in the winter, and remember how many units it took', () => {
+  test('winter problems are solved by streak only in the winter: the lab\'s XOR can never be solved', () => {
     const lab = afterDemo();
     lab.streak = 500;
     assert.equal(C.checkSolve(lab), false);
@@ -685,7 +685,43 @@ describe('the winter: a phase change, not a reset', () => {
     s.streak = C.WINTER.xor.need;
     assert.equal(C.checkSolve(s), true);
     assert.equal(s.solved.xor, true);
-    assert.equal(s.wunits.xor, C.WINTER.xor.start);
+  });
+
+  test('in the winter a mistake takes one off the streak, never below zero; in the lab it breaks it', () => {
+    const s = inWinter(), D = C.DATA.xor;
+    const right = D.findIndex(p => C.predict(s, p) === p.t), wrong = D.findIndex(p => C.predict(s, p) !== p.t);
+    const at = (i: number) => () => (i + 0.5) / D.length;
+    s.streak = 29;
+    C.fire(s, 1, at(wrong), true);
+    assert.equal(s.streak, 28);
+    C.fire(s, 1, at(right), true);
+    assert.equal(s.streak, 29);
+    s.streak = 0;
+    C.fire(s, 1, at(wrong), true);
+    assert.equal(s.streak, 0);
+    const lab = withProblem('and');
+    lab.w = [1, 0, 0];
+    const L = C.DATA.and, bad = L.findIndex(p => C.out(lab.w, p) !== p.t);
+    lab.streak = 9;
+    C.fire(lab, 1, () => (bad + 0.5) / L.length, true);
+    assert.equal(lab.streak, 0);
+  });
+
+  test('every random unit raises the mainframe\'s output at once, on any problem', () => {
+    const s = winterAll();
+    s.insight = 1e9;
+    settle(s);
+    const perSecond = () => C.rate(s) * (C.accuracy(s) - C.K.LOSS * (1 - C.accuracy(s))) * C.value(s);
+    const before = perSecond();
+    C.buy(s, 'unit');
+    assert.equal(C.rate(s), C.K.MAINFRAME * (C.WINTER.xor.start + 1));
+    assert.ok(perSecond() > before, 'more Insight a second the moment it is bought, before the output settles');
+    C.choose(s, 'island');
+    assert.equal(C.wired(s), 2 * C.WINTER.xor.start + 1, 'XOR\'s units keep running');
+    C.choose(s, 'xor');
+    C.buy(s, 'unit');
+    C.choose(s, 'island');
+    assert.equal(C.rate(s), C.K.MAINFRAME * C.wired(s), 'units bought on a solved problem still count');
   });
 
   test('the research chain is paid in Insight and follows the problems', () => {
@@ -698,7 +734,7 @@ describe('the winter: a phase change, not a reset', () => {
     assert.deepEqual(buyable(), ['p_island', 'r_linn']);
     assert.equal(C.buy(s, 'r_linn'), true);
     assert.equal(s.signal, 1e12, 'signal is not spent');
-    assert.equal(s.insight, 1e6 - 180);
+    assert.equal(s.insight, 1e6 - C.UP.find(u => u.id === 'r_linn')!.base);
     assert.equal(C.buy(s, 'r_werbos'), false, 'needs the island solved');
     C.buy(s, 'p_island');
     assert.equal(s.ds, 'island');
@@ -743,7 +779,7 @@ describe('the winter: a phase change, not a reset', () => {
     settle(s);
     const start = C.accuracy(s), n = C.net(s)!, lines = JSON.stringify(n.h);
     s.has.r_werbos = true;
-    assert.equal(C.rate(s), C.K.MAINFRAME + C.K.STUDENT);
+    assert.equal(C.rate(s), C.K.MAINFRAME * C.wired(s) + C.K.STUDENT);
     s.insight = 0;
     settle(s, 60);
     assert.notEqual(JSON.stringify(n.h), lines, 'the lines moved');
@@ -767,7 +803,9 @@ describe('backpropagation (the spring)', () => {
 
   test('arrives with the last research: smooth units, from random weights, back on XOR', () => {
     const s = ready();
+    s.nets.xor = C.randomNet('xor');
     assert.equal(C.buy(s, 'r_rumel'), true);
+    assert.equal(s.wunits.xor, C.WINTER.xor.start, 'the winter\'s units are remembered');
     assert.equal(s.phase, 'spring');
     assert.equal(s.ds, 'xor');
     const n = C.net(s)!;

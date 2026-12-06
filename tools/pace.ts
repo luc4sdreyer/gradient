@@ -79,7 +79,7 @@ runs.forEach((r, i) => {
   const held = Object.entries(r.insightAt).map(([k, n]) => `${milestoneName(k)} ${Math.round(n)}`).join(', ');
   console.log(`  Lab: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; earned ${r.life.toExponential(2)}`);
   const wu = Object.entries(r.wunits).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ');
-  console.log(`  Winter: solved with random units ${wu || 'none'}`);
+  console.log(`  Winter: random units at the end ${wu || 'none'}`);
   console.log(`  Insight left after each winter and spring purchase: ${held || 'none'}`);
   console.log(`  Spring: workstations ${r.levels.ws}, data ${r.levels.data}${r.finished ? '' : ' (the spring never finished within three hours)'}`);
 });

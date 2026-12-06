@@ -232,7 +232,7 @@ test('Act 1: the promise puts press upgrades on sale, each adding Hype; the fina
   await expect(page.locator('#log')).toContainText('conscious of its existence');
 });
 
-test('in the winter you buy random units: each adds a line, accuracy climbs, the mainframe earns, and your streak solves', async ({ page }) => {
+test('in the winter you buy random units: each adds a line and mainframe time, accuracy climbs, and your streak solves', async ({ page }) => {
   await jump(page, 'winter');
   await expect(page.locator('#dsname')).toHaveText('XOR · 2 random units');
   await expect(page.locator('#flip')).toBeHidden();
@@ -245,14 +245,16 @@ test('in the winter you buy random units: each adds a line, accuracy climbs, the
   expect(start).toBeLessThan(0.8);
   // buy units until the network can do XOR
   await setState(page, { insight: 1e5 });
+  const rate = async () => (await page.evaluate(() => window.gradient.core.rate(window.gradient.state)));
+  const r0 = await rate();
   for (let k = 0; k < 8; k++) await page.click('[data-u="unit"]');
+  expect(await rate()).toBe(r0 + 8 * C.K.MAINFRAME); // every unit adds mainframe time
   await expect(page.locator('#dsname')).toHaveText('XOR · 10 random units');
   await expect(page.locator('[data-u="unit"] .lv')).toHaveText('10');
   await expect.poll(acc, { timeout: 5000 }).toBeGreaterThan(0.95);
   // firing proves it
   for (let i = 0; i < 200 && !(await state(page)).solved.xor; i++) await page.click('#fire');
   expect((await state(page)).solved.xor).toBe(true);
-  expect((await state(page)).wunits.xor).toBe(10);
   await expect(page.locator('#log')).toContainText('XOR, solved');
   await expect(page.locator('[data-u="p_island"]')).toBeVisible();
   await expect(page.locator('[data-u="r_linn"]')).toBeVisible();

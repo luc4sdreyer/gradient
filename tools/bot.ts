@@ -6,8 +6,8 @@
 // buys greedily. In Act 1 it works on the open Navy review's dataset (otherwise the best-paying
 // one), uses the perceptron on clean data and Widrow–Hoff on overlapping data, and tunes the
 // learning rate by trying the neighbouring settings and keeping the best. It enters the winter
-// shortly after Act 1 ends; there it fires and buys random units for the problem in hand until
-// it is solved, then saves for the next problem and the research. In the spring it reads
+// shortly after Act 1 ends; there it fires and buys random units for the problem in hand whenever
+// they are cheap next to the next problem or research. In the spring it reads
 // each problem, then builds a network it knows works (PLAN), draws new starting weights if a proof
 // hasn't come within STUCK seconds, and stops when Checkerboard is proved, the end of the
 // prototype. It learns faster than a person: treat its times as a lower bound.
@@ -37,7 +37,7 @@ export interface BotRun {
   levels: Record<LevelId, number>;
   /** Insight held right after each winter purchase */
   insightAt: Record<string, number>;
-  /** the random units each winter problem was solved with */
+  /** the random units each winter problem had when the winter ended */
   wunits: Partial<Record<WinterId, number>>;
   life: number;
   thawed: boolean;
@@ -226,8 +226,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
         if (once.cur === 'insight') insightAt[once.id] = s.insight;
         break;
       }
-      // random units only for the problem in hand, until it is solved
-      const rep = vis.filter(u => !u.once && (u.id !== 'unit' || !s.solved[s.ds])).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
+      const rep = vis.filter(u => !u.once).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
       if (!rep) break;
       const c = C.cost(s, rep);
       if (s[rep.cur] >= c && (!once || c < 0.35 * C.cost(s, once))) {
