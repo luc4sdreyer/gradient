@@ -1,12 +1,14 @@
 # Gradient
 
-Idle game about recursive self-improvement. Plain HTML and ES modules, no build step, pnpm.
+Idle game about recursive self-improvement. TypeScript run without a build step (Node strips
+types; tools/serve.ts strips them for the browser), pnpm. `pnpm build` emits dist/ for hosting.
 Read docs/handover.md for the design principles and the prototype's decision log before
 changing gameplay: each tuned value and rule there has a playtest reason.
 
 ## Commands
 
-- `pnpm check`: unit tests, golden pacing test and browser checks. Run before every commit.
+- `pnpm check`: type check, unit tests, golden pacing test and browser checks. Run before every commit.
+- `pnpm test:dist`: the browser checks against the built page. Run after touching the build or imports.
 - `pnpm test`: fast, Node only. `pnpm test:e2e`: headless Chromium.
 - `pnpm pace [--set "<js with core as C>"] [--snap] [--runs 2] [--write-baseline]`: pacing report.
 - `pnpm shots`: screenshots to shots/. Look at them after any visual change.
@@ -14,13 +16,15 @@ changing gameplay: each tuned value and rule there has a playtest reason.
 
 ## Rules of the codebase
 
-- `src/core.js` holds every game rule and must stay pure (no window, document, timers or
+- `src/core.ts` holds every game rule and must stay pure (no window, document, timers or
   Date.now). The bot, the unit tests and the page all run it; that's what makes pacing testable.
 - Economy changes: try them with `pnpm pace --set ...` first, then put the values into
-  src/core.js, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
-  src/playtest.js. Say in the commit how the milestone times moved.
-- The save key `gradient-proto-v5` and the state field `v: 5` (src/main.js, src/core.js
-  `fresh()`) go up together whenever the state shape changes.
+  src/core.ts, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
+  src/playtest.ts. Say in the commit how the milestone times moved.
+- The save key `gradient-proto-v5` and the state field `v: 5` (src/main.ts, src/core.ts
+  `State` and `fresh()`) go up together whenever the state shape changes.
+- TypeScript: erasable syntax only (no enum, namespace or parameter properties; `tsc` enforces
+  it), import local files with their `.ts` extension, and `import type` for types.
 - Every work-in-progress build keeps the playtest tools: speed, Jump to, add resources.
 - Keep the look: the palette and type are defined in index.html's design comment and tokens.
 - Dependencies: pnpm only. pnpm-workspace.yaml enforces a 24-hour minimum release age,

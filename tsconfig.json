@@ -1,0 +1,9 @@
+// The page: browser globals only, no Node types.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": []
+  },
+  "include": ["src"]
+}

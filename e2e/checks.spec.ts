@@ -1,20 +1,23 @@
 // Drives the real page: Fire, line controls, probing, every Jump to stage, the Navy demonstration,
 // saving and offline progress. Ported from the prototype's interact.py, with assertions.
-import { test, expect, state, setState, jump, SAVE_KEY } from './fixtures.js';
-import * as C from '../src/core.js';
+import type { Page } from '@playwright/test';
+import { test, expect, state, setState, jump, SAVE_KEY } from './fixtures.ts';
+import * as C from '../src/core.ts';
+import type { DatasetId, Vec2, Weights } from '../src/core.ts';
+import type { Stage } from '../src/playtest.ts';
 
-const STAGES = {
+const STAGES: Record<Stage, DatasetId> = {
   and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
   hebb: 'drift', ptron: 'gap', noisy: 'noisy', demo: 'noisy', winter: 'xor',
 };
 
 /** maps data coordinates (−1…1) to page pixels, as the page's geo() does */
-async function plot(page) {
-  const box = await page.locator('#cv').boundingBox();
+async function plot(page: Page): Promise<(x: number, y: number) => Vec2> {
+  const box = (await page.locator('#cv').boundingBox())!;
   const sc = Math.min(box.width, box.height) / 2 - 18;
   return (x, y) => [box.x + box.width / 2 + x * sc, box.y + box.height / 2 - y * sc];
 }
-const unit = w => {
+const unit = (w: Weights) => {
   const m = Math.hypot(w[0], w[1]);
   return { n: [w[0] / m, w[1] / m], b: w[2] / m, m };
 };
@@ -33,10 +36,10 @@ test('starts fresh in Act 0 on AND', async ({ page }) => {
 });
 
 test('Fire and Space each fire one sample that counts toward the streak', async ({ page }) => {
-  await setState(page, { w: C.BEST.and.w });
+  await setState(page, { w: C.BEST.and!.w });
   await page.click('#fire');
   expect((await state(page)).streak).toBe(1);
-  await page.evaluate(() => document.activeElement.blur()); // Space fires only when nothing has focus
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // Space fires only when nothing has focus
   await page.keyboard.press('Space');
   expect((await state(page)).streak).toBe(2);
   await expect(page.locator('#stk')).toHaveText('2 / 10');
@@ -47,7 +50,7 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
   await jump(page, 'cloud');
   const px = await plot(page);
   const w0 = (await state(page)).w, u0 = unit(w0);
-  const hc = [-u0.b * u0.n[0], -u0.b * u0.n[1]];
+  const hc: Vec2 = [-u0.b * u0.n[0], -u0.b * u0.n[1]];
   const [hx, hy] = px(...hc);
 
   // move: the normal is unchanged, and the line now runs through where the handle was dropped
@@ -60,13 +63,13 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
   expect(u1.n[1]).toBeCloseTo(u0.n[1], 6);
   expect(u1.b).not.toBeCloseTo(u0.b, 2);
   const sc = (px(1, 0)[0] - px(0, 0)[0]);
-  const hc1 = [hc[0] + 40 / sc, hc[1] + 60 / sc];
+  const hc1: Vec2 = [hc[0] + 40 / sc, hc[1] + 60 / sc];
   expect(u1.n[0] * hc1[0] + u1.n[1] * hc1[1] + u1.b).toBeCloseTo(0, 2);
 
   // rotate: grab the ring on whichever side of the handle is inside the plot, sweep far outside
   const dir = [u1.n[1], -u1.n[0]];
-  const ring = [1, -1].map(k => [hc1[0] + k * 0.42 * dir[0], hc1[1] + k * 0.42 * dir[1]])
-    .find(p => Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1);
+  const ring = [1, -1].map((k): Vec2 => [hc1[0] + k * 0.42 * dir[0], hc1[1] + k * 0.42 * dir[1]])
+    .find(p => Math.abs(p[0]) <= 1 && Math.abs(p[1]) <= 1)!;
   const [rx, ry] = px(...ring);
   await page.mouse.move(rx, ry);
   await page.mouse.down();
@@ -88,7 +91,7 @@ test('clicking grey points probes them for 4× the dataset value each', async ({
   await jump(page, 'cloud');
   await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0 } });
   const px = await plot(page);
-  const seen = s => Object.keys(s.seen.cloud ?? {}).length;
+  const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
   const before = await state(page);
   for (const p of C.DATA.cloud.slice(0, 40)) await page.mouse.click(...px(p.x, p.y));
   const after = await state(page);
@@ -115,10 +118,22 @@ test('the Navy demonstration locks the lab, drains signal, then unlocks the wint
   await expect(page.locator('#warn')).toContainText('Navy demonstration');
   await expect(page.locator('main')).toHaveClass(/locked/);
 
+  // signal follows the fixed drain schedule: read scene time and signal in the same frame
+  const mid = await page.evaluate(() => new Promise<{ t: number; signal: number; start: number }>(done => {
+    const look = () => {
+      const s = window.gradient.state, sc = s.scene;
+      if (sc && sc.t >= 20) done({ t: sc.t, signal: s.signal, start: sc.start });
+      else requestAnimationFrame(look);
+    };
+    look();
+  }));
+  expect(mid.t).toBeLessThan(C.K.SCENE);
+  expect(mid.signal).toBeLessThanOrEqual(mid.start * (1 - mid.t / C.K.SCENE) + 1e-6);
+
   await expect(page.locator('#winter')).toBeEnabled({ timeout: 10_000 }); // 40 s of game time at 20×
-  const s = await state(page);
-  expect(s.winter).toBe(true);
-  expect(s.signal).toBeLessThan(1); // photocells on XOR can only lose
+  // (signal may climb again afterwards: the perceptron thrashing on XOR has lucky stretches)
+  expect((await state(page)).winter).toBe(true);
+  await expect(page.locator('#log')).toContainText('Signal is gone, and confidence with it.');
   await expect(page.locator('#fire')).toBeEnabled();
   await expect(page.locator('main')).not.toHaveClass(/locked/);
   await expect(page.locator('#log')).toContainText('Minsky and Papert');
@@ -154,7 +169,7 @@ test('progress is saved in the browser and survives a reload', async ({ page }) 
 });
 
 test('a save from an hour ago earns photocell signal offline', async ({ page }) => {
-  const s = { ...C.fresh(), w: C.BEST.and.w, lv: { cell: 10, gain: 0, patch: 0 }, saved: Date.now() - 3600e3 };
+  const s = { ...C.fresh(), w: C.BEST.and!.w, lv: { cell: 10, gain: 0, patch: 0 }, saved: Date.now() - 3600e3 };
   // planted before the page's scripts run: the old page saves over it as it unloads
   await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [SAVE_KEY, JSON.stringify(s)]);
   await page.reload();

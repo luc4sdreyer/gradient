@@ -2,21 +2,25 @@
 // (see docs/handover.md, "Prototype decision log"), so a failing test says which promise broke.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import * as C from '../src/core.js';
+import * as C from '../src/core.ts';
+import type { DatasetId, LadderId, Point, State, Weights } from '../src/core.ts';
 
 const rnd = () => C.rng(99);
-const bestLine = ds => [...C.BEST[ds].w];
-const wrongLine = ds => C.BEST[ds].w.map(v => -v);
-const withProblem = (ds, extra = {}) => {
+const bestLine = (ds: DatasetId): Weights => [...C.BEST[ds]!.w];
+const wrongLine = (ds: DatasetId): Weights => {
+  const [a, b, c] = C.BEST[ds]!.w;
+  return [-a, -b, -c];
+};
+const withProblem = (ds: LadderId, extra: Partial<State> = {}): State => {
   const s = C.fresh();
   for (const d of C.LADDER.slice(0, C.LADDER.indexOf(ds))) s.solved[d] = true;
-  if (ds !== 'and') s.has['p_' + ds] = true;
+  if (ds !== 'and') s.has[`p_${ds}`] = true;
   s.ds = ds;
   return Object.assign(s, extra);
 };
-const lineAccuracy = (P, w) => P.filter(p => C.out(w, p) === p.t).length / P.length;
+const lineAccuracy = (P: readonly Point[], w: Weights): number => P.filter(p => C.out(w, p) === p.t).length / P.length;
 /** best accuracy any straight line gets on P, by brute-force sweep */
-const bestLineAccuracy = P => {
+const bestLineAccuracy = (P: readonly Point[]): number => {
   let best = 0;
   for (let i = 0; i < 360; i += 2) {
     const a = (i * Math.PI) / 180;
@@ -27,14 +31,16 @@ const bestLineAccuracy = P => {
 
 describe('datasets', () => {
   test('are seeded: the same layout on every load', async () => {
-    const again = await import('../src/core.js?again');
+    // a second, independent instance of the module
+    const again: typeof C = await import(new URL('../src/core.ts?again', import.meta.url).href);
     assert.deepEqual(again.DATA.cloud, C.DATA.cloud);
   });
 
   test('every ladder problem is linearly separable with a positive margin', () => {
-    for (const ds of ['and', 'or', 'nand', 'cloud', 'gap']) {
-      assert.ok(C.BEST[ds].m > 0, `${ds} margin ${C.BEST[ds].m}`);
-      assert.equal(lineAccuracy(C.DATA[ds], C.BEST[ds].w), 1, ds);
+    for (const ds of ['and', 'or', 'nand', 'cloud', 'gap'] as const) {
+      const b = C.BEST[ds]!;
+      assert.ok(b.m > 0, `${ds} margin ${b.m}`);
+      assert.equal(lineAccuracy(C.DATA[ds], b.w), 1, ds);
     }
   });
 
@@ -74,9 +80,9 @@ describe('scoring (round 2: XOR must not earn; 60% breaks even)', () => {
 
   test('the margin bonus is ×1.4 for the widest line and none for a line with mistakes', () => {
     const s = withProblem('and', { w: bestLine('and') });
-    assert.ok(Math.abs(C.margin(s).mult - 1.4) < 1e-9);
+    assert.ok(Math.abs(C.margin(s)!.mult - 1.4) < 1e-9);
     s.w = wrongLine('and');
-    assert.equal(C.margin(s).mult, 1);
+    assert.equal(C.margin(s)!.mult, 1);
   });
 });
 
@@ -160,7 +166,7 @@ describe('streaks and solving (round 3)', () => {
   test('a streak of the needed length solves the problem and resets the streak', () => {
     const s = withProblem('and', { w: bestLine('and') });
     const r = rnd();
-    for (let i = 0; i < C.DS.and.need - 1; i++) {
+    for (let i = 0; i < C.DS.and.need! - 1; i++) {
       C.fire(s, 1, r, true);
       assert.equal(C.checkSolve(s), false);
     }
@@ -196,7 +202,7 @@ describe('streaks and solving (round 3)', () => {
 describe('purchases', () => {
   test('repeatable prices grow geometrically', () => {
     const s = C.fresh();
-    const cell = C.UP.find(u => u.id === 'cell');
+    const cell = C.UP.find(u => u.id === 'cell')!;
     s.lv.cell = 3;
     assert.ok(Math.abs(C.cost(s, cell) - 12 * 1.2 ** 3) < 1e-9);
   });
@@ -236,7 +242,7 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
 
   test('is free and starts a scene on XOR', () => {
     const s = atDemo();
-    assert.equal(C.cost(s, C.UP.find(u => u.id === 'xor')), 0);
+    assert.equal(C.cost(s, C.UP.find(u => u.id === 'xor')!), 0);
     assert.equal(C.buy(s, 'xor'), true);
     assert.equal(s.ds, 'xor');
     assert.ok(s.scene);
@@ -245,15 +251,15 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
   test('drains signal on a fixed 40 s schedule with beats at 10, 20 and 30 s, then unlocks the winter', () => {
     const s = atDemo();
     C.buy(s, 'xor');
-    const start = s.scene.start, r = rnd(), events = [];
+    const start = s.scene!.start, r = rnd(), events: [string, number][] = [];
     for (let i = 1; i <= 400; i++) {
       const ev = C.tick(s, 0.1, r);
-      events.push(...ev.map(e => [e, Math.round(s.t * 10) / 10]));
+      events.push(...ev.map((e): [string, number] => [e, Math.round(s.t * 10) / 10]));
       if (i === 200) assert.ok(s.signal <= start * 0.5 + 1e-6, 'half gone at 20 s');
     }
     const at = Object.fromEntries(events);
     assert.deepEqual(Object.keys(at), ['beat1', 'beat2', 'beat3', 'wall']);
-    assert.ok(Math.abs(at.beat1 - 10) < 0.15 && Math.abs(at.beat2 - 20) < 0.15 && Math.abs(at.beat3 - 30) < 0.15);
+    assert.ok(Math.abs(at.beat1! - 10) < 0.15 && Math.abs(at.beat2! - 20) < 0.15 && Math.abs(at.beat3! - 30) < 0.15);
     assert.equal(s.scene, null);
     assert.equal(s.winter, true);
     assert.equal(s.signal, 0);
@@ -276,7 +282,7 @@ describe('the Navy demonstration (round 4: a scene, not a trap)', () => {
       C.choose(s, d);
       assert.equal(s.ds, d);
     }
-    assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')), false);
+    assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')!), false);
   });
 
   test('earns nothing offline while it plays', () => {
@@ -312,7 +318,7 @@ describe('the AI Winter reset (prototype only; becomes a phase change in Act 2)'
   test('banks Insight and keeps solved problems and lifetime totals', () => {
     const s = withProblem('drift', { winter: true, life: 49 * C.K.INS_DIV, total: 123 });
     s.solved.drift = true;
-    const k = C.winter(s);
+    const k = C.winter(s)!;
     assert.equal(k.insight, 7);
     assert.equal(k.run, 2);
     assert.equal(k.total, 123);

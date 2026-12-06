@@ -1,0 +1,9 @@
+// Tools, tests and browser checks: Node, plus the DOM for code that runs inside the page.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"]
+  },
+  "include": ["tools", "test", "e2e", "playwright.config.ts", "src/globals.d.ts"]
+}

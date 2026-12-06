@@ -1,4 +1,5 @@
-# Unit tests, the golden pacing test and the browser checks, on every push and pull request.
+# Type check, unit tests, the golden pacing test and the browser checks (on the sources and on
+# the built page), on every push and pull request.
 # Actions are pinned to commit SHAs (tag in the comment); bump them deliberately.
 name: check
 on:
@@ -21,9 +22,11 @@ jobs:
           node-version: lts/*
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+      - run: pnpm test:dist
       - if: failure()
         run: pnpm shots
       - if: failure()

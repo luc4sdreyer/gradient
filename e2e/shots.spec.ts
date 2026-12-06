@@ -1,13 +1,14 @@
 // Screenshots of injected game states at laptop (1280, light) and phone (390, dark) sizes,
 // written to shots/ for eyeballing a build. Ported from the prototype's shot2.py.
 // Run with `pnpm shots`. Not a pixel-diff test: the web font makes pixels vary between machines.
-import { test, SAVE_KEY } from './fixtures.js';
-import * as C from '../src/core.js';
+import { test, SAVE_KEY } from './fixtures.ts';
+import * as C from '../src/core.ts';
+import type { State } from '../src/core.ts';
 
 const ladderSolved = Object.fromEntries(C.LADDER.map(k => [k, true]));
 const allBought = { hebb: true, ptron: true, noisy: true, xor: true, p_or: true, p_nand: true, p_cloud: true, p_gap: true, p_drift: true };
 
-const STATES = {
+const STATES: Record<string, Partial<State> | null> = {
   a_fresh: null,
   b_gap: {
     signal: 900, lv: { cell: 14, gain: 2, patch: 0 },

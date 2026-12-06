@@ -4,9 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as C from '../src/core.js';
-import { SNAP, jumpState, ORDER } from '../src/playtest.js';
-import { runBot, summary } from '../tools/bot.js';
+import * as C from '../src/core.ts';
+import { SNAP, jumpState, ORDER } from '../src/playtest.ts';
+import { runBot, summary, type BotRun } from '../tools/bot.ts';
 
 const baseline = JSON.parse(readFileSync(new URL('./pace-baseline.json', import.meta.url), 'utf8'));
 const run = runBot(C, C.fresh());
@@ -16,7 +16,7 @@ test('pacing matches the baseline (see `pnpm pace` for the differences)', () => 
 });
 
 test('Jump to presets match the levels the bot had at each stage (`pnpm pace --snap`)', () => {
-  const lv = o => [o.cell, o.gain, o.patch];
+  const lv = (o: BotRun['levels'] | undefined) => (o ? [o.cell, o.gain, o.patch] : undefined);
   const at = {
     or: run.snap.p_or, nand: run.snap.p_nand, cloud: run.snap.p_cloud, gap: run.snap.p_gap,
     drift: run.snap.p_drift, hebb: run.snap.hebb, ptron: run.snap.ptron, noisy: run.snap.noisy,
@@ -30,8 +30,8 @@ test('every Jump to stage lands on a dataset that is unlocked and playable', () 
   for (const st of ORDER) {
     const s = jumpState(st, from);
     assert.ok(C.avail(s).includes(s.ds), `${st}: ${s.ds} not available`);
-    if (C.LADDER.includes(st)) assert.equal(s.solved[st], undefined, `${st} should still be unsolved`);
-    if (st === 'demo') assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')), true, 'demonstration for sale');
+    if (C.LADDER.includes(s.ds) && s.ds === st) assert.equal(s.solved[s.ds], undefined, `${st} should still be unsolved`);
+    if (st === 'demo') assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')!), true, 'demonstration for sale');
     if (st === 'winter') assert.ok(s.winter && C.insightGain(s) > 0);
   }
 });

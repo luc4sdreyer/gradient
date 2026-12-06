@@ -1,5 +1,6 @@
 // Browser checks (`pnpm test:e2e`) and screenshots (`pnpm shots`), against the page served by
-// tools/serve.js. Chromium only: run `pnpm exec playwright install chromium` once.
+// tools/serve.ts. Chromium only: run `pnpm exec playwright install chromium` once.
+// GRADIENT_ROOT=dist runs the same checks against the built page (`pnpm test:dist`).
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 5199;
@@ -13,11 +14,11 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
   },
   projects: [
-    { name: 'checks', testMatch: 'checks.spec.js' },
-    { name: 'shots', testMatch: 'shots.spec.js' },
+    { name: 'checks', testMatch: 'checks.spec.ts' },
+    { name: 'shots', testMatch: 'shots.spec.ts' },
   ],
   webServer: {
-    command: `node tools/serve.js --port ${PORT}`,
+    command: `node tools/serve.ts --port ${PORT} --root ${process.env.GRADIENT_ROOT ?? '.'}`,
     url: `http://127.0.0.1:${PORT}/`,
     reuseExistingServer: !process.env.CI,
   },
