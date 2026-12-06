@@ -1,0 +1,10 @@
+// `pnpm build`: the page as JavaScript in dist/, for static hosting.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist/src"
+  }
+}

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gradient prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a game, but a sober lab instrument from 1943-1969
+   IDEA the Mark I Perceptron's panel: a photocell input screen in a bezel, a wired unit diagram, patch-cord colours
+   PICTURE the live decision plot: two classes of points, the line you drag, then the line that learns without you
+   COLOUR warm enamel grey housing, slate ink, signal red and cobalt for the two classes, one yellow for Fire
+   TYPE Archivo 800 for numbers and titles, Archivo for text
+   LAYOUT laptop: plot left, panel right; phone: title, plot, Fire, panel */
+:root{color-scheme:light dark;--bg:light-dark(#d6d8d0,#121518);--panel:light-dark(#eceee8,#1b1f23);--ink:light-dark(#1c2125,#e8ebe5);--mute:light-dark(#596066,#9aa3a9);--line:light-dark(#b8bbb2,#2f353a);--red:light-dark(#d33326,#ff6b5d);--blue:light-dark(#1d5bd0,#78a3ff);--yel:light-dark(#f4b400,#f6c63a);--scr:light-dark(#f8f9f5,#0d1012)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.05;letter-spacing:-.02em}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.num{font-weight:800;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:18px max(4vw,16px) 10px}
+.top h1{font-size:clamp(32px,4vw,44px);font-weight:800}
+.top p{margin:0;color:var(--mute)}
+.top .era{color:var(--ink);font-weight:600}
+</style>
+<header class="top">
+  <h1>Gradient</h1>
+  <p class="era" id="era">Act 0 · Threshold logic, 1943</p>
+  <p id="runl">Run 1 · prototype of Acts 0–1</p>
+</header>
+
+<style>
+.wrap{display:grid;gap:18px;padding:0 max(4vw,16px) 18px;max-width:1240px}
+@media(min-width:760px){.wrap{grid-template-columns:minmax(0,1.1fr) minmax(300px,1fr);align-items:start}}
+.stage{display:grid;gap:12px}
+.bezel{background:var(--ink);padding:10px;border-radius:14px;box-shadow:0 2px 0 color-mix(in srgb,var(--ink) 40%,transparent)}
+.plate{display:flex;justify-content:space-between;gap:8px;color:var(--bg);font-size:13px;padding:0 4px 8px}
+.fig{position:relative;aspect-ratio:1;width:100%;max-height:68vh;margin-inline:auto;background:var(--scr);border-radius:8px;overflow:hidden;touch-action:none}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.warn{position:absolute;left:10px;right:10px;top:10px;margin:0;padding:8px 12px;border-radius:8px;background:var(--red);color:#fff;font-weight:600;font-size:15px;pointer-events:none}
+.warn[hidden]{display:none}
+.neg{color:var(--red)!important;font-weight:600}
+.drain{color:var(--red)}
+.warn.scene{background:var(--ink);color:var(--bg)}
+.fire:disabled{opacity:.35;cursor:not-allowed;transform:none}
+.locked .up,.locked .chip{opacity:.45;pointer-events:none}
+.lockmsg{margin:0;font-size:14px;color:var(--mute)}
+.hint{margin:0;padding:10px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--yel);font-size:15px}
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.fire{min-width:132px;min-height:64px;border:0;border-radius:12px;background:var(--yel);color:#1c2125;font-weight:800;font-size:24px;line-height:1;padding:10px 18px;box-shadow:0 4px 0 #b88700;transition:transform .06s}
+.fire small{display:block;font-size:13px;font-weight:600;margin-top:4px}
+.fire:active{transform:translateY(3px);box-shadow:0 1px 0 #b88700}
+.mlab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;color:var(--mute)}
+.mlab b{color:var(--ink);font-size:20px;flex:none}
+.mlab span{flex:1 1 0}
+.bar{position:relative;height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin-top:4px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:7px;transition:width .2s}
+.stk{margin-top:8px}
+.bar.thin{height:8px}.bar.thin i{background:var(--yel)}
+#stkw[hidden]{display:none}
+.bar em{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--red);display:none}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 14px;border-radius:22px;border:1.5px solid var(--line);background:var(--panel);font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+</style>
+<main class="wrap">
+<section class="stage" aria-label="Neuron input field">
+  <div class="bezel">
+    <div class="plate"><span>Input field · 2 photocells</span><span id="dsname">Separable</span></div>
+    <div class="fig" id="fig"><canvas id="cv" aria-label="Scatter plot of samples and the neuron's decision line"></canvas><p class="warn" id="warn" hidden>Below break-even (60%): every sample now costs signal.</p>
+</div>
+  </div>
+  <p class="hint" id="hint"><span id="you">You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind. </span><span id="brief"></span> <b id="goal"></b></p>
+  <div class="ctl">
+    <button class="fire" id="fire">Fire<small>one sample</small></button>
+    <div><div class="mlab"><span id="acclab">Accuracy on this dataset</span><b class="num" id="acc">0%</b></div><div class="bar"><i id="accbar"></i><em id="cap"></em></div>
+      <div id="stkw"><div class="mlab stk"><span>Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
+  </div>
+  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="dss" class="tools"></span></div>
+</section>
+
+<style>
+.side{display:grid;gap:14px;background:var(--panel);border-radius:14px;padding:16px}
+.unit{width:100%;height:auto;display:block}
+.unit text{font:600 13px Archivo,sans-serif;fill:var(--ink)}
+.unit .m{fill:var(--mute);font-weight:400}
+.sig{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;border-top:1.5px solid var(--line);padding-top:12px}
+.sig b{font-size:clamp(36px,5vw,52px);line-height:1}
+.sig span,.sig small{color:var(--mute);font-size:14px}
+.side h2{font-size:18px;font-weight:800}
+.ups{display:grid;gap:8px}
+.up{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--scr);min-height:56px}
+.up b{font-weight:600}
+.up small{grid-column:1;color:var(--mute);font-size:13px}
+.up .c{grid-row:1/3;grid-column:2;align-self:center;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.up[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+.up.key{border-color:var(--ink)}
+.up .lv{color:var(--mute);font-weight:400}
+.ins{display:grid;gap:8px;border:2px solid var(--blue);border-radius:12px;padding:12px}
+.ins p{margin:0;font-size:14px}
+.ins[hidden]{display:none}
+.wint{min-height:52px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:800;font-size:17px}
+.wint:disabled{background:var(--line);color:var(--mute);cursor:not-allowed}
+.log{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px;max-height:260px;overflow:auto}
+.log li{border-left:3px solid var(--line);padding-left:10px}
+.log li:first-child{border-color:var(--red)}
+</style>
+<section class="side" aria-label="Lab panel">
+  <svg class="unit" viewBox="0 0 360 120" role="img" aria-label="Threshold unit: two weighted inputs, a bias, a sum and a threshold lamp">
+    <circle cx="28" cy="34" r="16" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="28" y="39" text-anchor="middle">x₁</text>
+    <circle cx="28" cy="88" r="16" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="28" y="93" text-anchor="middle">x₂</text>
+    <line id="c1" x1="44" y1="34" x2="176" y2="58" stroke="var(--red)" stroke-width="4" stroke-linecap="round"/>
+    <line id="c2" x1="44" y1="88" x2="176" y2="62" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/>
+    <text id="t1" x="96" y="32">w₁ 0.25</text><text id="t2" x="96" y="104">w₂ 1.00</text>
+    <circle cx="200" cy="60" r="24" fill="var(--scr)" stroke="var(--ink)" stroke-width="2"/><text x="200" y="66" text-anchor="middle" style="font-size:20px">Σ</text>
+    <text id="tb" x="200" y="104" text-anchor="middle" class="m">bias 0.10</text>
+    <path d="M224 60h40" stroke="var(--ink)" stroke-width="2"/><path d="M266 72h10v-24h10" fill="none" stroke="var(--ink)" stroke-width="2"/>
+    <circle id="lamp" cx="322" cy="60" r="20" fill="var(--line)" stroke="var(--ink)" stroke-width="2"/><text x="322" y="104" text-anchor="middle" class="m">output</text>
+  </svg>
+  <div class="sig"><span>Signal</span><b class="num" id="sig">0</b><small id="rate">0 per second</small></div>
+  <h2>Upgrades</h2>
+  <div class="ups" id="ups"></div>
+  <div class="ins" id="ins" hidden>
+    <h2>Insight</h2>
+    <p id="insl"></p>
+    <button class="wint" id="winter" disabled>AI Winter</button>
+    <div class="ups" id="perks"></div>
+  </div>
+  <h2>Lab log</h2>
+  <ol class="log" id="log"></ol>
+</section>
+</main>
+
+<style>
+.pt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px max(4vw,16px) 24px;color:var(--mute);font-size:14px}
+.jump select{font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+.end{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 70%,transparent)}
+.end[hidden]{display:none}
+.card{max-width:520px;background:var(--panel);border:2px solid var(--ink);border-radius:14px;padding:22px;display:grid;gap:12px}
+.card h2{font-size:30px;font-weight:800}
+.card p{margin:0}
+</style>
+<footer class="pt">
+  <span>Playtest speed</span>
+  <button class="chip" data-sp="1" aria-pressed="true">1×</button><button class="chip" data-sp="5" aria-pressed="false">5×</button><button class="chip" data-sp="20" aria-pressed="false">20×</button>
+  <label class="jump">Jump to <select id="jump"><option value="">choose a stage</option>
+    <option value="and">AND</option><option value="or">OR</option><option value="nand">NAND</option><option value="cloud">Cloud</option><option value="gap">Narrow gap</option><option value="drift">Drift</option>
+    <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="demo">Navy demonstration</option><option value="winter">After the demonstration</option></select></label>
+  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addins">+5 Insight</button>
+  <button class="chip" id="wipe">Wipe save</button>
+  <span id="saved"></span>
+</footer>
+<div class="end" id="end" hidden><div class="card">
+  <h2>The hidden layer</h2>
+  <p>A second layer of units lets the network bend its boundary, and XOR falls. But nobody yet knows how to train the hidden weights.</p>
+  <p>Act 2 starts here: backpropagation, 1986. You stop being the architect of each weight and become the architect of the network. That act isn't in this prototype.</p>
+  <p id="endstats" class="num"></p>
+  <button class="wint" id="endok">Keep playing</button>
+</div></div>
+
+<script type="module" src="src/main.ts"></script>
+</body>
+</html>
