@@ -147,11 +147,11 @@ The design above is in the prototype as written. Where building it needed a choi
 
 Each Hype point raises an overlap target by 0.2 points (up to the cap) and stretches every hold by 3%. Deadlines are 5 to 8 minutes. A miss costs 1 Hype and restarts the same review.
 
-**Hype** multiplies signal by 1 + Hype/10. Press upgrades go on sale one at a time after review 5, so their order is the table's. The briefing opens the final review, "The final review: XOR", which starts the demonstration. The demonstration closes any open review and drains Hype along with signal.
+**Hype** multiplies signal by 1 + Hype/10. Press upgrades go on sale one at a time after review 5, so their order is the table's. Once the briefing is bought and all nine reviews are passed, "The final review: XOR" goes on sale and starts the demonstration. The demonstration closes any open review and drains Hype along with signal.
 
 **Prices.** Noisy blobs 160K, Widrow–Hoff 750K, Hydrophone contacts 1.75M, Radar clutter 4.8M, press upgrades 2M to 40M.
 
-**Pacing (bot).** The perceptron arrives at 28:44 and the demonstration at 70:09, so Act 1 lasts 41 minutes: about 15 for chapter 1, 14 for chapter 2 and 12 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 44 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
+**Pacing (bot).** The perceptron arrives at 28:44 and the demonstration at 71:28, so Act 1 lasts 43 minutes: about 15 for chapter 1, 14 for chapter 2 and 13 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 45 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
 
 **Invented content.** The press upgrades' log lines and the demonstration's per-claim beats are written for the game. The dataset names are placeholders. The history in the sources below is still unchecked.
 

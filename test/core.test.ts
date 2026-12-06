@@ -244,10 +244,15 @@ describe('the Navy demonstration (round 4: a scene, not a trap; Act 1: as loud a
     return s;
   };
 
-  test('is the final review, for sale only after the Congressional briefing', () => {
-    const s = atDemo();
+  test('is the final review, for sale only after the Congressional briefing and every Navy review', () => {
+    const xor = C.UP.find(u => u.id === 'xor')!, s = atDemo();
+    assert.equal(C.visible(s, xor), true);
     delete s.has.pr_congress;
-    assert.equal(C.visible(s, C.UP.find(u => u.id === 'xor')!), false);
+    assert.equal(C.visible(s, xor), false, 'needs the briefing');
+    s.has.pr_congress = true;
+    s.reviews = C.REVIEWS.length - 1;
+    assert.equal(C.visible(s, xor), false, 'needs review 9 passed');
+    assert.equal(C.buy(s, 'xor'), false);
   });
 
   test('is free and starts a scene on XOR', () => {
@@ -487,14 +492,17 @@ describe('Act 1: Navy reviews and Hype', () => {
     }
   });
 
-  test('the demonstration closes the open review', () => {
+  test('the final review waits until the last open review is passed', () => {
     const s = act1('radar', { reviews: 8, signal: 1e9 });
     for (const [id] of C.PRESS) s.has[id] = true;
-    C.tick(s, 0.1, rnd());
-    assert.ok(s.review);
+    const xor = C.UP.find(u => u.id === 'xor')!;
+    assert.ok(C.tick(s, 0.1, rnd()).includes('opened'));
+    assert.equal(C.visible(s, xor), false, 'review 9 is open');
+    s.review!.held = s.review!.need + 1;
+    assert.ok(C.tick(s, 0.1, rnd()).includes('passed'));
+    assert.equal(C.visible(s, xor), true);
     C.buy(s, 'xor');
-    assert.equal(s.review, null);
-    assert.ok(!C.tick(s, 1, rnd()).includes('opened'));
+    assert.ok(!C.tick(s, 1, rnd()).includes('opened'), 'no review during the demonstration');
   });
 });
 

@@ -201,7 +201,7 @@ test('Act 1: Widrow–Hoff adds a rule switch and a learning-rate dial with a li
   expect(C.rule(await state(page))).toBe(2);
 });
 
-test('Act 1: the promise puts press upgrades on sale, each adding Hype, and the briefing sets the final review', async ({ page }) => {
+test('Act 1: the promise puts press upgrades on sale, each adding Hype; the final review needs the briefing and every review', async ({ page }) => {
   await jump(page, 'promise');
   await expect(page.locator('#hype')).toHaveText('5');
   await setState(page, { signal: 1e9 });
@@ -212,6 +212,9 @@ test('Act 1: the promise puts press upgrades on sale, each adding Hype, and the 
   }
   await expect(page.locator('#hype')).toHaveText('30');
   await expect(page.locator('#hypex')).toHaveText('×4.0 signal');
+  // the final review waits for the Navy reviews still to come
+  await expect(page.locator('[data-u="xor"]')).toHaveCount(0);
+  await setState(page, { reviews: C.REVIEWS.length });
   await expect(page.locator('[data-u="xor"]')).toContainText('The final review: XOR');
   await expect(page.locator('#log')).toContainText('conscious of its existence');
 });

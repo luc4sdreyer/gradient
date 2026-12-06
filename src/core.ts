@@ -378,7 +378,8 @@ export const UP: Upgrade[] = [
     id, name, desc: `+${hype} Hype.`, base, once: true, ...lab,
     req: s => s.reviews >= 5 && (i === 0 || !!s.has[PRESS[i - 1]![0]]),
   })),
-  { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab, req: s => !!s.has.pr_congress },
+  { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab,
+    req: s => !!s.has.pr_congress && s.reviews >= REVIEWS.length },
   // the winter: problems and the research chain to backpropagation, paid in Insight
   { id: 'p_island', name: 'Problem: Island', desc: `Three units, one closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'p_ell', name: 'Problem: L', desc: `Two units joined the other way. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },

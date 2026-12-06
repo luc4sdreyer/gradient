@@ -34,18 +34,19 @@
     "pr_popsci": 3930,
     "pr_book": 4075,
     "pr_congress": 4209,
-    "xor": 4209,
-    "wall": 4269,
-    "enter": 4284,
-    "solve_xor": 4336,
-    "p_island": 4357,
-    "solve_island": 4412,
-    "r_linn": 4436,
-    "p_ell": 4491,
-    "solve_ell": 4549,
-    "r_werbos": 4595,
-    "r_rumel": 4745,
-    "thaw": 4754
+    "rv9": 4288,
+    "xor": 4288,
+    "wall": 4348,
+    "enter": 4363,
+    "solve_xor": 4414,
+    "p_island": 4435,
+    "solve_island": 4490,
+    "r_linn": 4514,
+    "p_ell": 4570,
+    "solve_ell": 4628,
+    "r_werbos": 4677,
+    "r_rumel": 4827,
+    "thaw": 4837
   },
   "misses": [],
   "probes": {
@@ -54,15 +55,15 @@
     "drift": 13
   },
   "levels": {
-    "cell": 113,
-    "gain": 7,
+    "cell": 116,
+    "gain": 8,
     "patch": 5
   },
   "insightAt": {
     "p_island": 0,
-    "r_linn": 1,
-    "p_ell": 0,
-    "r_werbos": 1,
-    "r_rumel": 1
+    "r_linn": 0,
+    "p_ell": 1,
+    "r_werbos": 2,
+    "r_rumel": 0
   }
 }
