@@ -8,8 +8,10 @@
      In Act 1 the Navy reviews your progress and Hype climbs with every claim; the Widrow–Hoff
      rule and its learning-rate dial handle data no line can separate. Ends with the Navy
      demonstration, which drains signal and Hype and closes Act 1.
-   - winter: 1969–1986. The machines are gone. You wire hidden layers by hand, and correct
-     samples earn Insight, which buys the research that leads to backpropagation.
+   - winter: 1969–1986. The machines are gone. Hidden units are perceptrons that learn from
+     their own mistakes, but nobody can say which unit is to blame for the network's: you do.
+     Correct samples earn Insight, which buys the research that automates that job, ending
+     with backpropagation.
    - spring: 1986. Backprop trains the hidden layer itself. Act 2 starts here. */
 
 // ---------------------------------------------------------------------------------------------
@@ -39,7 +41,7 @@ export type OnceId = ProblemUpgradeId | WinterProblemId | ResearchId | PressId |
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
-/** how a hand-wired output unit combines its hidden units: red where all of them say red, or any */
+/** how a winter network's output combines its hidden units: red where all of them say red, or any */
 export type Combiner = 'and' | 'or';
 /** `beat:<id>` is a story beat of the Navy demonstration; review events are Act 1's Navy reviews */
 export type TickEvent = 'solved' | `beat:${string}` | 'wall' | 'thaw' | 'opened' | 'passed' | 'missed';
@@ -61,8 +63,10 @@ export interface WinterProblem {
   val: number;
   /** correct samples in a row that prove it solved */
   need: number;
-  /** hidden units (lines) you wire by hand */
+  /** hidden units (lines) you teach by assigning blame */
   units: number;
+  /** how the output combines them, fixed by the problem */
+  comb: Combiner;
   /** hidden units backprop gets: more than a clever hand-wiring needs */
   bpUnits: number;
   brief: string;
@@ -123,13 +127,16 @@ export interface Review {
 }
 
 /** A network with one hidden layer. Each hidden unit is a line, in the same form as Act 0's.
-    In the winter the units are threshold units and the output is wired by hand (`comb`);
+    In the winter the units are threshold perceptrons, the output combines them by the problem's
+    rule (`comb`), and each unit trains on the points the player blames on it (`blame`);
     in the spring they are smooth (tanh, sigmoid output) and backprop trains `h` and `o`. */
 export interface Net {
   h: Weights[];
   /** output weights, one per hidden unit, then the bias (trained nets only) */
   o: number[];
   comb: Combiner;
+  /** per data point, the hidden unit it is blamed on, or -1 for nobody (winter nets only) */
+  blame: number[];
   trained: boolean;
   /** training epochs run so far, and fractional epochs carried to the next tick */
   epochs: number;
@@ -137,7 +144,7 @@ export interface Net {
 }
 
 export interface State {
-  v: 7;
+  v: 8;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -220,9 +227,9 @@ export const LADDER: readonly DatasetId[] = ['and', 'or', 'nand', 'cloud', 'gap'
 export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell'];
 export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
 export const WINTER: Record<WinterId, WinterProblem> = {
-  xor: { val: 1, need: 20, units: 2, bpUnits: 2, brief: 'XOR again. One line tops out at 75%, but two lines and an output unit can do it: find the band.' },
-  island: { val: 1.5, need: 30, units: 3, bpUnits: 4, brief: 'A red island in a blue sea. Fence it in: three lines, and red only where every line says red.' },
-  ell: { val: 2, need: 40, units: 2, bpUnits: 2, brief: 'An L of red around a blue corner. This time red is wherever any line says red.' },
+  xor: { val: 1, need: 20, units: 2, comb: 'and', bpUnits: 2, brief: 'XOR again. Red only where both units say red, so each blue corner needs one unit to say blue.' },
+  island: { val: 1.5, need: 30, units: 3, comb: 'and', bpUnits: 4, brief: 'A red island in a blue sea. Red only where all three units say red: share the sea out between them.' },
+  ell: { val: 2, need: 40, units: 2, comb: 'or', bpUnits: 2, brief: 'An L of red around a blue corner. Red wherever either unit says red: share out the red points instead.' },
 };
 const DATASET_IDS = Object.keys(DS) as DatasetId[];
 
@@ -274,8 +281,9 @@ function makeData(id: DatasetId): Point[] {
       else [x, y] = [t * 0.36 + gauss(r) * 0.5, -t * 0.3 + gauss(r) * 0.5];
     } else if (id === 'xor') {
       const q = P.length % 4, sx = q & 1 ? 1 : -1, sy = q & 2 ? 1 : -1;
-      x = sx * 0.5 + gauss(r) * 0.17;
-      y = sy * 0.5 + gauss(r) * 0.17;
+      // tight enough that each blue corner can be fenced off from both red ones by a margin
+      x = sx * 0.5 + gauss(r) * 0.14;
+      y = sy * 0.5 + gauss(r) * 0.14;
       t = sx * sy > 0 ? 1 : -1;
     } else if (id === 'island') {
       const cx = x - ISLAND.c[0], cy = y - ISLAND.c[1];
@@ -383,9 +391,9 @@ export const UP: Upgrade[] = [
   // the winter: problems and the research chain to backpropagation, paid in Insight
   { id: 'p_island', name: 'Problem: Island', desc: `Three units, one closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'p_ell', name: 'Problem: L', desc: `Two units joined the other way. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
-  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train a network’s hidden units.', base: 520, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
-  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and the hidden layer trains itself. Ends the winter.', base: 1200, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
+  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. Shows which unit to blame for each mistake, and samples are worth ×2 Insight.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. A graduate student fires 2 samples a second, and their mistakes blame themselves.', base: 700, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and blame flows back to every unit at once. The hidden layer trains itself. Ends the winter.', base: 3500, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
 ];
 
 export const K = {
@@ -420,6 +428,13 @@ export const K = {
   PATCH: 1.6,
   /** backprop: learning rate, epochs per second of game time, and the accuracy that counts as learned */
   LR: 1,
+  /** perceptron steps per second each winter unit takes on its own targets */
+  TEACH: 40,
+  /** a winter unit's step size (Act 1's perceptron uses the same) */
+  TEACH_STEP: 0.06,
+  /** Linnainmaa's Insight multiplier, and Werbos's graduate student's samples per second */
+  LINN: 2,
+  STUDENT: 2,
   EPOCHS: 20,
   LEARNED: 0.97,
   /** break-even accuracy, from LOSS */
@@ -457,7 +472,7 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 7, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
+  v: 8, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
   nets: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, last: 0, log: [],
@@ -497,10 +512,51 @@ export const out = (w: Weights, p: Point): Label => (w[0] * p.x + w[1] * p.y + w
 // ---------------------------------------------------------------------------------------------
 // Networks: hand-wired in the winter, trained by backprop in the spring
 
-/** the lines a new hand-wired network starts with: level, stacked, red side up */
-export function wiredNet(units: number): Net {
+/** a new winter network: level, stacked lines, red side up, and nobody blamed for anything */
+export function wiredNet(id: WinterId): Net {
+  const { units, comb } = WINTER[id];
   const h = Array.from({ length: units }, (_, i): Weights => [0, 1, -((i - (units - 1) / 2) * 0.5)]);
-  return { h, o: [], comb: 'and', trained: false, epochs: 0, carry: 0 };
+  return { h, o: [], comb, blame: DATA[id].map(() => -1), trained: false, epochs: 0, carry: 0 };
+}
+/** the label a winter network's units can disagree on: with AND, blue (one unit saying blue is
+    enough); with OR, red. Points of the other label must have that label from every unit. */
+export const choiceLabel = (n: Net): Label => (n.comb === 'and' ? -1 : 1);
+/** what unit u is taught for point i: its label if every unit must agree, the choice label if the
+    point is blamed on u, and nothing (0) if it is blamed on another unit or nobody */
+export function unitTarget(n: Net, u: number, i: number, p: Point): Label | 0 {
+  const c = choiceLabel(n);
+  if (p.t !== c) return p.t;
+  return n.blame[i] === u ? c : 0;
+}
+/** each unit takes `steps` perceptron steps on one of its own wrong targets, chosen at random */
+export function teach(n: Net, D: readonly Point[], steps: number, rnd: () => number): void {
+  n.h.forEach((w, u) => {
+    for (let k = 0; k < steps; k++) {
+      const wrong: number[] = [];
+      D.forEach((p, i) => {
+        const t = unitTarget(n, u, i, p);
+        if (t && out(w, p) !== t) wrong.push(i);
+      });
+      if (!wrong.length) return;
+      const i = wrong[Math.floor(rnd() * wrong.length)]!, p = D[i]!, t = unitTarget(n, u, i, p) as Label, e = K.TEACH_STEP;
+      w[0] += e * t * p.x;
+      w[1] += e * t * p.y;
+      w[2] += e * t;
+      // keep the weights small, so a unit re-blamed late still moves as quickly as a new one
+      const m = Math.hypot(w[0], w[1]);
+      if (m > 2) for (let j = 0; j < 3; j++) w[j]! *= 2 / m;
+    }
+  });
+}
+/** the unit nearest to changing its mind about point p: the one whose line is closest to it.
+    A gradient puts most of the blame there too. Linnainmaa shows it; Werbos applies it. */
+export function nearestUnit(n: Net, p: Point): number {
+  let bi = 0, bd = Infinity;
+  n.h.forEach((w, i) => {
+    const d = Math.abs(w[0] * p.x + w[1] * p.y + w[2]) / (Math.hypot(w[0], w[1]) || 1);
+    if (d < bd) { bd = d; bi = i; }
+  });
+  return bi;
 }
 /** seeds for backprop's starting weights, chosen so each problem learns in a watchable few seconds */
 export const BP_SEEDS: Record<WinterId, number> = { xor: 3 * 7919, island: 7 * 7919, ell: 1 * 7919 };
@@ -509,7 +565,7 @@ export function trainedNet(id: WinterId): Net {
   const r = rng(BP_SEEDS[id]), g = () => r() * 2 - 1, H = WINTER[id].bpUnits;
   const h = Array.from({ length: H }, (): Weights => [g(), g(), g() * 0.5]);
   const o = [...Array.from({ length: H }, () => g()), 0];
-  return { h, o, comb: 'and', trained: true, epochs: 0, carry: 0 };
+  return { h, o, comb: 'and', blame: [], trained: true, epochs: 0, carry: 0 };
 }
 /** the trained network's output in (0, 1), with the hidden activations */
 function forward(n: Net, x: number, y: number): { a: number[]; y: number } {
@@ -545,7 +601,7 @@ export function trainEpoch(n: Net, D: readonly Point[]): void {
 /** the current problem's network, created on first use */
 export function net(s: State): Net | null {
   if (s.phase === 'lab' || !isWinterId(s.ds)) return null;
-  return (s.nets[s.ds] ??= s.phase === 'spring' ? trainedNet(s.ds) : wiredNet(WINTER[s.ds].units));
+  return (s.nets[s.ds] ??= s.phase === 'spring' ? trainedNet(s.ds) : wiredNet(s.ds));
 }
 
 /** what the player's model says about point p: the line in the lab, the network after */
@@ -579,12 +635,13 @@ export const proofs = (s: State): number => LADDER.filter(k => s.solved[k]).leng
 export const winterProofs = (s: State): number => WINTER_LADDER.filter(k => s.solved[k]).length;
 /** signal per correct sample in the lab; Insight per correct sample in the winter */
 export const value = (s: State): number => {
-  if (s.phase !== 'lab') return isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) : 0;
+  if (s.phase !== 'lab') return isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) * (s.has.r_linn ? K.LINN : 1) : 0;
   const g = margin(s);
   return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
 };
-/** photocell samples per second: the photocells stop when the lab closes */
-export const rate = (s: State): number => (s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : 0);
+/** samples fired per second without you: photocells in the lab; in the winter, Werbos's graduate student */
+export const rate = (s: State): number =>
+  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' && s.has.r_werbos ? K.STUDENT : 0;
 
 export function learn(s: State, p: Point): void {
   if (s.phase !== 'lab') return;
@@ -614,7 +671,8 @@ export function learn(s: State, p: Point): void {
 
 /* scoring: a correct answer earns the sample's value, a mistake costs 1.5 times as much, so 60% accuracy is break-even.
    Every sample also extends or breaks the streak that proves a problem solved. In the lab the
-   earnings are signal; in the winter they are Insight, and only your own Fire earns any. */
+   earnings are signal; in the winter they are Insight, earned by your own Fire and, after
+   Werbos, by a graduate student. */
 
 /** hidden labels: while you are the learning rule on an unsolved problem, you only see labels of samples that were fired or probed */
 export const hiddenMode = (s: State): boolean => s.phase === 'lab' && !!DS[s.ds].hidden && rule(s) === 0 && !s.solved[s.ds];
@@ -664,6 +722,7 @@ export function fire(s: State, n: number, rnd: () => number, manual = false): nu
     if (hid) reveal(s, idx);
     const ok = predict(s, p) === p.t;
     if (ok) c++;
+    else if (s.phase === 'winter' && s.has.r_werbos) autoBlame(s, idx);
     if (manual) s.streak = ok ? s.streak + 1 : 0;
     learn(s, p);
   }
@@ -724,14 +783,21 @@ function startScene(s: State): void {
     beats: ['swing', ...(press.length ? press : ['papers']), 'minsky'], beat: 0,
   };
 }
-/** the hand-wired network's units, for the player to move */
-export function setUnit(s: State, i: number, w: Weights): void {
+/** blames point i of the current winter problem on unit u (-1: nobody). Only points of the
+    choice label can be blamed; returns whether anything changed. */
+export function setBlame(s: State, i: number, u: number): boolean {
   const n = net(s);
-  if (n && !n.trained && n.h[i]) n.h[i] = w;
+  if (!n || n.trained || s.phase !== 'winter') return false;
+  const p = DATA[s.ds][i];
+  if (!p || p.t !== choiceLabel(n) || u < -1 || u >= n.h.length || n.blame[i] === u) return false;
+  n.blame[i] = u;
+  return true;
 }
-export function setComb(s: State, comb: Combiner): void {
-  const n = net(s);
-  if (n && !n.trained) n.comb = comb;
+/** after Werbos: a wrong sample nobody is blamed for blames itself on the nearest unit (the unit
+    Linnainmaa's hint names) */
+function autoBlame(s: State, i: number): void {
+  const n = net(s), p = DATA[s.ds][i];
+  if (n && p && n.blame[i] === -1 && p.t === choiceLabel(n)) n.blame[i] = nearestUnit(n, p);
 }
 
 /** Act 1 is over: the lab closes, signal is gone, and the winter begins on XOR */
@@ -752,6 +818,10 @@ function thaw(s: State): void {
   s.streak = 0;
   s.nets = {};
   s.ds = 'xor'; // the payoff: XOR learned on the screen where it failed
+}
+/** forgets the current winter problem's blame and puts its lines back where they started */
+export function clearBlame(s: State): void {
+  if (s.phase === 'winter' && isWinterId(s.ds)) s.nets[s.ds] = wiredNet(s.ds);
 }
 
 /** advances game time by dt: photocells fire, problems may be solved, the demonstration plays, networks train */
@@ -813,6 +883,14 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
       s.wallAt = s.t;
       ev.push('wall');
     }
+  }
+  /* the winter: each unit of the current problem's network learns from its own mistakes */
+  const wn = s.phase === 'winter' ? net(s) : null;
+  if (wn) {
+    wn.carry += K.TEACH * dt;
+    const k = Math.floor(wn.carry);
+    wn.carry -= k;
+    if (k) teach(wn, DATA[s.ds], Math.min(k, 600), rnd);
   }
   /* the spring: backprop trains the current problem's network, a fixed number of epochs per second */
   const nt = s.phase === 'spring' ? net(s) : null;

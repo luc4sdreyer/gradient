@@ -1,7 +1,7 @@
 /* Gradient page: canvas drawing, pointer input, panel rendering, the frame loop and saving.
    All game rules live in core.ts. */
 import * as C from './core.ts';
-import type { Combiner, DatasetId, Net, State, UpgradeId, Vec2, Weights } from './core.ts';
+import type { DatasetId, Net, State, UpgradeId, Vec2, Weights } from './core.ts';
 import { jumpState, type Stage } from './playtest.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -44,16 +44,16 @@ const MSG: Record<string, string> = {
   rv_first: 'Review passed. The Navy pays, and the first reporters start to call: Hype.',
   rv_dial: 'Review passed on data no line can separate, with the dial set by hand. The perceptron could not have done it.',
   wall: 'Signal is gone, and confidence with it. Act 1 is over.',
-  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR. Nobody knew how to train one, so you wire it by hand.',
+  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR. Each unit can learn from its own mistakes, as the perceptron did; what nobody knows is which unit is to blame for the network’s. You decide.',
   newsreel: 'Newsreel, 1970: “The machine that would one day walk, talk and see has been moved to a storage cupboard. It has not complained.”',
-  w_xor: 'XOR, solved by hand: two lines and an AND. That is a hidden layer. Nobody will fund it, and nobody can train it. Island is for sale.',
-  w_island: 'Three lines fence in a closed region: any convex shape is a handful of lines and an AND. The L is for sale.',
-  w_ell: 'OR joins regions. With enough lines, AND and OR can carve out any shape. Finding the lines is the problem.',
-  p_island: 'The island needs three units. Same rules: lines, sides, and an output.',
-  p_ell: 'The L needs only two units, combined the other way.',
-  r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks.',
-  r_werbos: '1974. Paul Werbos’s PhD thesis proposes training networks by propagating errors backwards through them. Hardly anyone reads it.',
-  r_rumel: '1986. Rumelhart, Hinton and Williams publish “Learning representations by back-propagating errors” in Nature. Smooth units replace the hard threshold, and the hidden layer trains itself. Watch.',
+  w_xor: 'XOR, solved: two units and an AND, each unit blamed for one blue corner. That is a hidden layer, trained by you. Nobody will fund it. Island is for sale.',
+  w_island: 'Three units fence in a closed region: any convex shape is a handful of lines and an AND. The L is for sale.',
+  w_ell: 'OR joins regions. With enough units, AND and OR can carve out any shape. Saying which unit is to blame is the hard part.',
+  p_island: 'The island needs three units, one for each side of the sea.',
+  p_ell: 'The L needs two units combined the other way: red wherever either says red. Now the red points need sharing out.',
+  r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which unit a mistake belongs to: wrong points now show that unit’s number.',
+  r_werbos: '1974. Paul Werbos’s PhD thesis proposes training networks by propagating errors backwards through them. Hardly anyone reads it, but a graduate student does: they fire samples all day, and each mistake now takes its own blame.',
+  r_rumel: '1986. Rumelhart, Hinton and Williams publish “Learning representations by back-propagating errors” in Nature. Smooth units replace the hard threshold, and blame flows back to every unit at once. Watch.',
   jump: '',
 };
 
@@ -87,7 +87,7 @@ const fmt = (n: number): string => {
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v7';
+const SAVE_KEY = 'gradient-proto-v8';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -145,10 +145,19 @@ const negate = (w: Weights): Weights => [-w[0], -w[1], -w[2]];
 /* the lines you can move: the single unit in the lab, the hidden units of a hand-wired network in the winter */
 const curNet = (): Net | null => C.net(S);
 const units = (): Weights[] => curNet()?.h ?? [S.w];
-const editable = (): boolean => !S.scene && (S.phase === 'lab' ? C.rule(S) === 0 : S.phase === 'winter');
-function setLine(i: number, w: Weights): void {
-  if (S.phase === 'lab') S.w = w;
-  else C.setUnit(S, i, w);
+const editable = (): boolean => !S.scene && S.phase === 'lab' && C.rule(S) === 0;
+function setLine(_i: number, w: Weights): void {
+  S.w = w;
+}
+/* the winter: the units move themselves; you paint blame with a brush (-1: nobody) */
+let brush = 0, painting = false;
+const blaming = (): boolean => S.phase === 'winter' && !!curNet() && !curNet()!.trained;
+function paint(px: number, py: number): void {
+  const g = geo();
+  C.DATA[S.ds].forEach((p, i) => {
+    const [a, b] = toPx(p.x, p.y, g);
+    if (Math.hypot(a - px, b - py) < 16) C.setBlame(S, i, brush);
+  });
 }
 
 /* line handles: per line, a centre handle that moves it and a rotate handle on one side of it */
@@ -203,6 +212,21 @@ function shadeNet(n: Net, g: Geo, red: string, blue: string): void {
   cx.globalAlpha = 1;
 }
 
+/** a unit's number in a small disc */
+function badge(x: number, y: number, i: number, fill: string, ink: string): void {
+  cx.beginPath();
+  cx.arc(x, y, 10, 0, 7);
+  cx.fillStyle = fill;
+  cx.fill();
+  cx.strokeStyle = ink;
+  cx.lineWidth = 1.5;
+  cx.stroke();
+  cx.font = '700 12px Archivo, sans-serif';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillStyle = ink;
+  cx.fillText(String(i + 1), x, y + 0.5);
+}
 function draw(): void {
   if (!W) return;
   const g = geo(), R = col('--red'), Bl = col('--blue'), I = col('--ink'), Y = col('--yel'), Ln = col('--line'), M = col('--mute'), Sc = col('--scr');
@@ -247,7 +271,7 @@ function draw(): void {
   // samples: grey rings for hidden labels, red dots and blue squares, circled when wrong
   const now = performance.now();
   flash = flash.filter(f => now - f.t < 500);
-  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {};
+  const hid = C.hiddenMode(S), seen = S.seen[S.ds] ?? {}, bl = blaming(), hints: [number, number, number][] = [];
   C.DATA[S.ds].forEach((p, i) => {
     const [a, b] = toPx(p.x, p.y, g);
     if (!C.known(S, i)) {
@@ -262,12 +286,24 @@ function draw(): void {
     }
     const age = hid && S.ds === 'drift' ? (S.t - seen[i]!) / C.K.FADE : 0;
     cx.globalAlpha = 1 - 0.75 * Math.max(0, Math.min(1, age));
-    if (C.predict(S, p) !== p.t) {
+    // the winter: points that need blame are faint until someone is blamed; the brush's points are ringed
+    const who = bl && p.t === C.choiceLabel(n!) ? n!.blame[i]! : null, wrong = C.predict(S, p) !== p.t;
+    if (who === -1) cx.globalAlpha = 0.4;
+    if (who !== null && who >= 0 && who === brush) {
+      cx.beginPath();
+      cx.arc(a, b, 7, 0, 7);
+      cx.strokeStyle = Y;
+      cx.lineWidth = 2.5;
+      cx.stroke();
+    }
+    if (wrong) {
       cx.beginPath();
       cx.arc(a, b, 9, 0, 7);
       cx.strokeStyle = I;
       cx.lineWidth = 1.5;
       cx.stroke();
+      // Linnainmaa's hint: the unit nearest to changing its mind
+      if (who === -1 && S.has.r_linn) hints.push([a, b, C.nearestUnit(n!, p)]);
     }
     if (p.t > 0) {
       cx.beginPath();
@@ -301,8 +337,10 @@ function draw(): void {
     cx.moveTo(a, b);
     cx.lineTo(c, d);
     cx.strokeStyle = n?.trained ? M : I;
-    cx.lineWidth = !n ? 3 : n.trained ? 1.5 : i === sel ? 3 : 2;
+    cx.lineWidth = !n ? 3 : n.trained ? 1.5 : i === brush ? 3.5 : 2;
     cx.stroke();
+    // each winter unit carries its number, near one end
+    if (bl) badge(a + (c - a) * 0.86, b + (d - b) * 0.86, i, i === brush ? Y : Sc, I);
     if (n) {
       const { n: nn } = unitW(w), mx = (a + c) / 2, my = (b + d) / 2, L = 10;
       cx.beginPath();
@@ -313,6 +351,12 @@ function draw(): void {
       cx.stroke();
     }
   });
+
+  cx.font = '600 11px Archivo, sans-serif';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillStyle = I;
+  for (const [a, b, u] of hints) cx.fillText(String(u + 1), a + 11, b - 11);
 
   // handles, while the lines are yours to move
   if (editable()) {
@@ -383,6 +427,13 @@ function hit(px: number, py: number): Hit | null {
   return null;
 }
 cv.addEventListener('pointerdown', ev => {
+  if (blaming()) {
+    ev.preventDefault();
+    painting = true;
+    paint(...ptr(ev));
+    cv.setPointerCapture(ev.pointerId);
+    return;
+  }
   const [px, py] = ptr(ev), h = hit(px, py);
   if (!h) return;
   ev.preventDefault();
@@ -398,6 +449,11 @@ cv.addEventListener('pointerdown', ev => {
 });
 cv.addEventListener('pointermove', ev => {
   const [px, py] = ptr(ev);
+  if (blaming()) {
+    cv.style.cursor = 'crosshair';
+    if (painting) paint(px, py);
+    return;
+  }
   if (!grab) {
     const h = hit(px, py);
     cv.style.cursor = h ? (h.mode === 'probe' ? 'help' : h.mode === 'rot' ? 'alias' : 'grab') : 'default';
@@ -417,7 +473,7 @@ cv.addEventListener('pointermove', ev => {
     setLine(grab.i, [nn[0] * m, nn[1] * m, -(nn[0] * h[0] + nn[1] * h[1]) * m]);
   }
 });
-const endDrag = () => { grab = null; };
+const endDrag = () => { grab = null; painting = false; };
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('lostpointercapture', endDrag);
@@ -437,7 +493,7 @@ function showCard(kind: 'act1' | 'thaw'): void {
   } else {
     const n = S.nets.xor;
     $('endh').textContent = 'Backpropagation, 1986';
-    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.</p><p>Act 2 starts here: you stop placing lines and start designing networks. That act isn’t in this prototype yet.</p>`;
+    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. You spent the winter deciding which unit was to blame for each mistake; backprop works it out for every unit and every point at once.</p><p>Act 2 starts here: you stop placing lines and start designing networks. That act isn’t in this prototype yet.</p>`;
     $('endstats').textContent = `The winter: ${minutes(S.t - (S.winterAt ?? S.t))}`;
     $('endok').textContent = 'Keep playing';
     $('endalt').hidden = true;
@@ -538,9 +594,22 @@ function renderDs(): void {
     ? `<span>${lab ? 'Dataset' : 'Problem'}</span>` + L.map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.ds === d}">${dsName(d)}${lab ? ` ×${C.DS[d].val}` : ''}${S.solved[d] ? ' ✓' : ''}</button>`).join('')
     : '';
 }
+/** the blame brushes: one per unit of the current winter network, and Nobody to erase */
+let blameKey = '';
+function renderBlame(): void {
+  const n = curNet(), el = $('blame');
+  el.hidden = !blaming();
+  if (el.hidden || !n) return;
+  if (brush >= n.h.length) brush = 0;
+  const key = `${S.ds}:${n.h.length}:${brush}`;
+  if (key === blameKey) return;
+  blameKey = key;
+  el.innerHTML = '<span>Blame</span>' + [...n.h.map((_, i) => i), -1]
+    .map(i => `<button class="chip" data-b="${i}" aria-pressed="${i === brush}">${i < 0 ? 'Nobody' : `Unit ${i + 1}`}</button>`).join('');
+}
 const HINT = {
   lab: 'You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind.',
-  winter: 'Nobody can train a hidden layer, so you wire one by hand. Each unit is a line: move it, turn it, and Flip sides to choose which side is red (the red tick). The output is red where every line says red (AND) or where any line does (OR). Correct samples earn Insight; mistakes cost 1.5 times as much.',
+  winter: 'Each numbered line is a hidden unit that learns from its own mistakes. You say which unit is to blame: pick one, then paint points onto it. Correct samples earn Insight; mistakes cost 1.5 times as much.',
   spring: 'Backprop trains the hidden layer now. Each faint line is a hidden unit; the shaded region is the whole network’s answer.',
 };
 function frame(): void {
@@ -557,7 +626,8 @@ function frame(): void {
     rt.textContent = `${ps < 0 ? '−' : ''}${fmt(Math.abs(ps))} per second from photocells`;
     rt.classList.toggle('neg', ps < 0);
   } else {
-    rt.textContent = S.phase === 'winter' ? `${fmt(C.value(S))} per correct sample you fire` : 'Earned in the winter';
+    rt.textContent = S.phase !== 'winter' ? 'Earned in the winter'
+      : `${fmt(C.value(S))} per correct sample${S.has.r_werbos ? ` · a graduate student fires ${C.K.STUDENT} a second` : ' you fire'}`;
     rt.classList.remove('neg');
   }
 
@@ -583,7 +653,7 @@ function frame(): void {
     cap.style.background = 'var(--red)';
   } else cap.style.display = 'none';
   $('acclab').textContent = rv ? `Accuracy on the ${rv.n} labels you have seen`
-    : S.phase === 'winter' ? 'Accuracy · your hand-wired network'
+    : S.phase === 'winter' ? 'Accuracy · the network you are teaching'
     : S.phase === 'spring' ? `Accuracy · trained by backprop`
     : r === 3 ? `Accuracy · Widrow–Hoff, learning rate ${etaFmt(S.eta)}`
     : S.ds === 'xor' ? 'Accuracy · a line tops out at 75%'
@@ -607,12 +677,12 @@ function frame(): void {
     : S.phase === 'spring' ? 'Act 2 · Backpropagation, 1986'
     : C.act(S) ? 'Act 1 · The perceptron, 1958' : 'Act 0 · Threshold logic, 1943';
   $('dsname').textContent = S.scene ? 'XOR · Navy demonstration'
-    : n ? `${D.name} · ${n.h.length} hidden units${n.trained ? '' : ', wired by hand'}` : D.name;
-  const ed = editable() && !!(lab ? r === 0 : S.phase === 'winter');
+    : n ? `${D.name} · ${n.h.length} hidden units${n.trained ? '' : `, ${n.comb === 'and' ? 'red where all say red' : 'red where any says red'}`}` : D.name;
+  const ed = editable() && r === 0, bl = blaming();
   $('flip').hidden = !ed;
-  $('reset').hidden = !ed;
-  $('reset').textContent = lab ? 'Reset line' : 'Reset lines';
-  $('combs').hidden = S.phase !== 'winter';
+  $('reset').hidden = !ed && !bl;
+  $('reset').textContent = bl ? 'Clear blame' : 'Reset line';
+  renderBlame();
   const two = lab && !!S.has.lms && !sc;
   $('rules').hidden = !two;
   if (two) document.querySelectorAll<HTMLElement>('[data-r]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.r === 'lms') === S.lms)));
@@ -624,10 +694,9 @@ function frame(): void {
     drawErr();
   }
   renderReview();
-  if (n && S.phase === 'winter') document.querySelectorAll<HTMLElement>('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === n.comb)));
 
-  // the unit diagram shows the line you last touched
-  const w = units()[Math.min(sel, units().length - 1)] ?? S.w;
+  // the unit diagram shows the line you last touched, or in the winter the brush's unit
+  const w = units()[Math.min(bl ? Math.max(0, brush) : sel, units().length - 1)] ?? S.w;
   $('t1').textContent = 'w₁ ' + w[0].toFixed(2);
   $('t2').textContent = 'w₂ ' + w[1].toFixed(2);
   $('tb').textContent = 'bias ' + w[2].toFixed(2);
@@ -686,7 +755,7 @@ function loop(now: number): void {
       say('wall');
       showCard('act1');
     } else if (k === 'thaw') {
-      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data. You spent the winter doing this by hand.`);
+      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, sharing out the blame for every point at once. You spent the winter doing that by hand.`);
       showCard('thaw');
     }
   }
@@ -717,15 +786,17 @@ document.addEventListener('keydown', e => {
 });
 $('flip').addEventListener('click', () => {
   if (S.phase === 'lab') S.w = negate(S.w);
-  else {
-    const w = units()[sel];
-    if (w) setLine(sel, negate(w));
-  }
 });
 $('reset').addEventListener('click', () => {
   if (S.phase === 'lab') S.w = [1, 0.3, 0];
-  else if (S.phase === 'winter' && C.isWinterId(S.ds)) S.nets[S.ds] = C.wiredNet(C.WINTER[S.ds].units);
+  else C.clearBlame(S);
   resetHandles();
+});
+$('blame').addEventListener('click', e => {
+  const b = closestData(e, 'b');
+  if (b === undefined) return;
+  brush = Number(b);
+  blameKey = '';
 });
 $('rules').addEventListener('click', e => {
   const r = closestData(e, 'r');
@@ -735,10 +806,6 @@ $('eta').addEventListener('input', e => C.setEta(S, 10 ** Number((e.target as HT
 $('rvgo').addEventListener('click', () => {
   if (S.review) C.choose(S, C.REVIEWS[S.review.i]!.ds);
   psig = '';
-});
-$('combs').addEventListener('click', e => {
-  const c = closestData(e, 'c') as Combiner | undefined;
-  if (c) C.setComb(S, c);
 });
 $('ups').addEventListener('click', e => {
   const id = closestData(e, 'u') as UpgradeId | undefined;
@@ -800,7 +867,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 7 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 8 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {

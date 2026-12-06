@@ -3,7 +3,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, state, setState, jump, SAVE_KEY } from './fixtures.ts';
 import * as C from '../src/core.ts';
-import { wiring } from '../tools/bot.ts';
 import type { DatasetId, Vec2, Weights } from '../src/core.ts';
 import type { Stage } from '../src/playtest.ts';
 
@@ -230,44 +229,40 @@ test('Act 1: the promise puts press upgrades on sale, each adding Hype; the fina
   await expect(page.locator('#log')).toContainText('conscious of its existence');
 });
 
-test('in the winter you wire XOR by hand: move one line, flip it, set the output, and earn Insight', async ({ page }) => {
+test('in the winter you are backprop: paint the blame, the units learn it, and correct samples earn Insight', async ({ page }) => {
   await jump(page, 'winter');
-  await expect(page.locator('#combs')).toBeVisible();
-  const before = (await state(page)).nets.xor ?? null;
-  const px = await plot(page);
-  // the second unit starts level at y = 0.25; its centre handle is where it crosses x = 0
-  const h0 = before ? before.h : [[0, 1, 0.25], [0, 1, -0.25]];
-  const [hx, hy] = px(0, 0.25);
-  await page.mouse.move(hx, hy);
-  await page.mouse.down();
-  await page.mouse.move(hx, hy - 40, { steps: 5 });
-  await page.mouse.up();
-  let n = (await state(page)).nets.xor!;
-  expect(n.h[0]).toEqual(h0[0]); // the other line stays put
-  expect(n.h[1]![2]).not.toBeCloseTo(h0[1]![2]!, 2);
-
-  await page.click('#flip'); // flips the line you last touched
-  const flipped = (await state(page)).nets.xor!.h[1]!;
-  expect(flipped[1]).toBeCloseTo(-n.h[1]![1]!, 6);
-  await page.click('[data-c="or"]');
-  expect((await state(page)).nets.xor!.comb).toBe('or');
-  await expect(page.locator('[data-c="or"]')).toHaveAttribute('aria-pressed', 'true');
-  await page.click('[data-c="and"]');
-
-  // wire the known solution and fire until the streak proves it
-  const solution = wiring(C).xor;
-  await page.evaluate(sol => {
-    const g = window.gradient;
-    sol.h.forEach((w, i) => g.core.setUnit(g.state, i, w));
-    g.core.setComb(g.state, sol.comb);
-  }, solution);
+  await expect(page.locator('#blame [data-b]')).toHaveText(['Unit 1', 'Unit 2', 'Nobody']);
+  await expect(page.locator('#flip')).toBeHidden();
+  await expect(page.locator('#reset')).toHaveText('Clear blame');
+  /** drags the brush back and forth over a square around (x, y); measures the plot each time, as clicking a chip can scroll */
+  const scribble = async (x: number, y: number) => {
+    const px = await plot(page), r = 0.36;
+    await page.mouse.move(...px(x - r, y + r));
+    await page.mouse.down();
+    for (let k = 0, yy = y + r; yy >= y - r; k++, yy -= 0.06) await page.mouse.move(...px(k % 2 ? x - r : x + r, yy), { steps: 6 });
+    await page.mouse.up();
+  };
+  // XOR's blue corners: top left on unit 1, bottom right on unit 2
+  await scribble(-0.5, 0.5);
+  await page.click('[data-b="1"]');
+  await expect(page.locator('[data-b="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await scribble(0.5, -0.5);
+  const blame = (await state(page)).nets.xor!.blame;
+  const D = C.DATA.xor;
+  expect(blame.filter((b, i) => b === 0 && D[i]!.x < 0).length).toBeGreaterThan(25);
+  expect(blame.filter((b, i) => b === 1 && D[i]!.x > 0).length).toBeGreaterThan(25);
+  expect(blame.every((b, i) => b === -1 || D[i]!.t < 0)).toBe(true); // red points take no blame
+  // the units learn it by themselves, and firing proves it
+  await expect.poll(async () => page.evaluate(() => window.gradient.core.accuracy(window.gradient.state)), { timeout: 10000 }).toBe(1);
   for (let i = 0; i < 120 && !(await state(page)).solved.xor; i++) await page.click('#fire');
-  n = (await state(page)).nets.xor!;
   expect((await state(page)).solved.xor).toBe(true);
-  await expect(page.locator('#log')).toContainText('XOR, solved by hand');
+  await expect(page.locator('#log')).toContainText('XOR, solved');
   expect((await state(page)).insight).toBeGreaterThan(0);
   await expect(page.locator('[data-u="p_island"]')).toBeVisible();
   await expect(page.locator('[data-u="r_linn"]')).toBeVisible();
+  // Clear blame starts the problem again
+  await page.click('#reset');
+  expect((await state(page)).nets.xor!.blame.every(b => b === -1)).toBe(true);
 });
 
 test('backprop ends the winter and learns XOR on screen', async ({ page }) => {

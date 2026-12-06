@@ -24,7 +24,7 @@ planned for the ending, about 10 hours in (docs/act-2-design.md).
 - Economy changes: try them with `pnpm pace --set ...` first, then put the values into
   src/core.ts, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
   src/playtest.ts. Say in the commit how the milestone times moved.
-- The save key `gradient-proto-v7` and the state field `v: 7` (src/main.ts, src/core.ts
+- The save key `gradient-proto-v8` and the state field `v: 8` (src/main.ts, src/core.ts
   `State` and `fresh()`) go up together whenever the state shape changes.
 - TypeScript: erasable syntax only (no enum, namespace or parameter properties; `tsc` enforces
   it), import local files with their `.ts` extension, and `import type` for types.

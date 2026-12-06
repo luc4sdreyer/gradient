@@ -6,7 +6,8 @@ improving has replaced you. Working title.
 
 The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron, Navy
 reviews, Hype and the Widrow–Hoff rule, and the Navy demonstration; then the AI Winter: no
-machines and no money, hidden layers wired by hand for Insight, and the research that ends with
+machines and no money. Hidden units learn from their own mistakes, but you decide which unit is
+to blame for the network's, for Insight; the research that automates that job ends with
 backpropagation learning XOR on screen.
 
 ## Play
@@ -44,7 +45,7 @@ Run `pnpm exec playwright install chromium` once before the browser checks.
 
 The bot plays the real rules from `src/core.ts` at 3 clicks a second, sees only revealed labels,
 probes near its line and buys greedily. In the winter it takes 45 seconds to work out each
-wiring, then applies a known one; it stops when backprop has learned XOR. It learns faster than a person, so its times are a
+problem, then paints the blame a known solution implies; it stops when backprop has learned XOR. It learns faster than a person, so its times are a
 lower bound. Everything is seeded, so a run is fully deterministic, and
 `test/pace-baseline.json` pins its milestone times.
 

@@ -93,7 +93,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <div><div class="mlab"><span id="acclab">Accuracy on this dataset</span><b class="num" id="acc">0%</b></div><div class="bar"><i id="accbar"></i><em id="cap"></em></div>
       <div id="stkw"><div class="mlab stk"><span>Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
   </div>
-  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="rules" class="tools combs" hidden><span>Rule</span><button class="chip" data-r="ptron" aria-pressed="true">Perceptron</button><button class="chip" data-r="lms" aria-pressed="false">Widrow–Hoff</button></span><span id="combs" class="tools combs" hidden><span>Output</span><button class="chip" data-c="and" aria-pressed="true">AND</button><button class="chip" data-c="or" aria-pressed="false">OR</button></span><span id="dss" class="tools combs"></span></div>
+  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="rules" class="tools combs" hidden><span>Rule</span><button class="chip" data-r="ptron" aria-pressed="true">Perceptron</button><button class="chip" data-r="lms" aria-pressed="false">Widrow–Hoff</button></span><span id="blame" class="tools combs" hidden></span><span id="dss" class="tools combs"></span></div>
   <div class="dial" id="dial" hidden>
     <label for="eta"><span>Learning rate</span><b class="num" id="etav">0.03</b></label>
     <input type="range" id="eta" min="-3.5" max="0.48" step="0.02" value="-1.52" aria-describedby="errlab">

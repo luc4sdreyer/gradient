@@ -5,9 +5,9 @@
 // probes the unknown point nearest its line when it can afford to, fires 3 times a second and
 // buys greedily. In Act 1 it works on the open Navy review's dataset (otherwise the best-paying
 // one), uses the perceptron on clean data and Widrow–Hoff on overlapping data, and tunes the
-// learning rate by trying the neighbouring settings and keeping the best. In the winter it spends THINK seconds on each new problem, then wires the
-// known solution and fires; it enters the winter shortly after Act 1 ends and stops when
-// backprop has learned XOR. It learns faster than a person: treat its times as a lower bound.
+// learning rate by trying the neighbouring settings and keeping the best. In the winter it spends
+// THINK seconds on each new problem, then paints the blame a known solution implies and fires;
+// it enters the winter shortly after Act 1 ends and stops when backprop has learned XOR. It learns faster than a person: treat its times as a lower bound.
 //
 // The novice profile plays the same way, slower and less precisely: 2 Fires a second, half a
 // minute reading each problem, a refit every 6 s with the line well off centre, fewer probes,
@@ -16,7 +16,7 @@
 // Everything is seeded (datasets and the bot's rng), so a run is fully deterministic.
 
 import type * as Core from '../src/core.ts';
-import type { Combiner, LevelId, State, Weights, WinterId } from '../src/core.ts';
+import type { Combiner, DatasetId, LevelId, State, Weights, WinterId } from '../src/core.ts';
 
 type CoreModule = typeof Core;
 type Levels = Record<LevelId, number>;
@@ -63,9 +63,9 @@ const ETAS = [0.0003, 0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1];
 const DT = 0.1; // simulation step, seconds
 const MAX_STEPS = 120 * 600; // two hours of game time
 const CARD = 15; // seconds reading the Act 1 card before entering the winter
-const THINK = 45; // seconds working out how to wire each winter problem
+const THINK = 45; // seconds working out how to share out the blame on each winter problem
 
-/** a hand-wiring that solves each winter problem (the unit tests check these too) */
+/** lines that solve each winter problem; the blame they imply is what the bot paints (the unit tests check both) */
 export const wiring = (C: CoreModule): Record<WinterId, { h: Weights[]; comb: Combiner }> => ({
   // a band along the diagonal: red between two lines (99.3%: the blobs overlap by one point)
   xor: { h: [[Math.cos(2.356), Math.sin(2.356), 0.45], [Math.cos(5.341), Math.sin(5.341), 0.4]], comb: 'and' },
@@ -74,12 +74,18 @@ export const wiring = (C: CoreModule): Record<WinterId, { h: Weights[]; comb: Co
   // the two half-planes, red on either
   ell: { h: C.ELL.lines.map((w): Weights => [...w]), comb: 'or' },
 });
+/** the blame a known solution implies: each point of the choice label goes to the first unit
+    whose line gives it that label (-1 for points every unit must agree on) */
+export const solutionBlame = (C: CoreModule, id: WinterId): number[] => {
+  const { h, comb } = wiring(C)[id], c = comb === 'and' ? -1 : 1;
+  return C.DATA[id].map(p => (p.t === c ? h.findIndex(w => C.out(w, p) === c) : -1));
+};
 
 /** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
 export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
-  const insightAt: Record<string, number> = {}, WIRING = wiring(C);
+  const insightAt: Record<string, number> = {}, painted: Partial<Record<DatasetId, boolean>> = {};
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0;
   const misses: number[] = [];
   /* tuning the dial, per dataset: the rate being tried, the average accuracy seen at each rate tried,
@@ -156,13 +162,10 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
       s.w = [b.w[0], b.w[1], b.w[2] + play.slack * b.m];
     }
 
-    // the winter: think, then wire the known solution
-    if (s.phase === 'winter' && since > THINK && C.isWinterId(s.ds)) {
-      const n = C.net(s)!, wiring = WIRING[s.ds];
-      if (n.comb !== wiring.comb || n.h[0]![2] !== wiring.h[0]![2]) {
-        wiring.h.forEach((w, i) => C.setUnit(s, i, [...w]));
-        C.setComb(s, wiring.comb);
-      }
+    // the winter: think, then paint the blame a known solution implies (once: Werbos may add more)
+    if (s.phase === 'winter' && since > THINK && C.isWinterId(s.ds) && !painted[s.ds]) {
+      painted[s.ds] = true;
+      solutionBlame(C, s.ds).forEach((u, i) => { if (u >= 0) C.setBlame(s, i, u); });
     }
 
     // Act 1: the perceptron for clean data, Widrow–Hoff with a tuned dial for overlapping data
@@ -243,8 +246,8 @@ const NAMES: Record<string, string> = {
   pr_nyt: 'The New York Times', pr_popsci: 'Popular science feature', pr_book: 'Principles of Neurodynamics',
   pr_congress: 'Congressional briefing',
   xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
-  solve_xor: 'XOR wired by hand', p_island: 'Island bought', solve_island: 'Island wired',
-  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L wired', r_werbos: 'Werbos (1974)',
+  solve_xor: 'XOR taught by hand', p_island: 'Island bought', solve_island: 'Island taught',
+  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L taught', r_werbos: 'Werbos (1974)',
   r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',
 };
 export const milestoneName = (k: string): string => NAMES[k] ?? k;

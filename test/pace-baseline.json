@@ -38,15 +38,15 @@
     "xor": 4274,
     "wall": 4334,
     "enter": 4349,
-    "solve_xor": 4400,
-    "p_island": 4422,
-    "solve_island": 4477,
-    "r_linn": 4500,
-    "p_ell": 4555,
-    "solve_ell": 4613,
-    "r_werbos": 4653,
-    "r_rumel": 4803,
-    "thaw": 4813
+    "solve_xor": 4402,
+    "p_island": 4423,
+    "solve_island": 4478,
+    "r_linn": 4502,
+    "p_ell": 4530,
+    "solve_ell": 4588,
+    "r_werbos": 4611,
+    "r_rumel": 4742,
+    "thaw": 4746
   },
   "misses": [],
   "probes": {
@@ -60,10 +60,10 @@
     "patch": 5
   },
   "insightAt": {
-    "p_island": 0,
+    "p_island": 1,
     "r_linn": 1,
     "p_ell": 2,
-    "r_werbos": 0,
+    "r_werbos": 3,
     "r_rumel": 1
   }
 }

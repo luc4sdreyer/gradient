@@ -5,7 +5,7 @@ import { test, SAVE_KEY } from './fixtures.ts';
 import * as C from '../src/core.ts';
 import type { State } from '../src/core.ts';
 import { jumpState } from '../src/playtest.ts';
-import { wiring } from '../tools/bot.ts';
+import { solutionBlame } from '../tools/bot.ts';
 
 const ladderSolved = Object.fromEntries(C.LADDER.map(k => [k, true]));
 const allBought = { hebb: true, ptron: true, noisy: true, xor: true, p_or: true, p_nand: true, p_cloud: true, p_gap: true, p_drift: true };
@@ -39,10 +39,11 @@ const STATES: Record<string, Partial<State> | null> = {
     return s;
   })(),
   e_winter: (() => {
-    // XOR half wired: one line in place, the other still level
-    const s = jumpState('winter', { log: ['Nobody knew how to train one, so you wire it by hand.'], run: 1 });
-    const n = C.net(s)!;
-    n.h[0] = [...wiring(C).xor.h[0]!];
+    // XOR half blamed: the top-left corner on unit 1, which has learned it; the rest still faint
+    const s = jumpState('winter', { log: ['What nobody knows is which unit is to blame for the network’s. You decide.'], run: 1 });
+    solutionBlame(C, 'xor').forEach((u, i) => { if (u === 0) C.setBlame(s, i, 0); });
+    const r = C.rng(3);
+    for (let i = 0; i < 40; i++) C.tick(s, 0.1, r);
     s.insight = 12;
     return s;
   })(),
