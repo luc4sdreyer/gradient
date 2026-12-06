@@ -4,13 +4,16 @@ Idle game about recursive self-improvement. TypeScript run without a build step 
 types; tools/serve.ts strips them for the browser), pnpm. `pnpm build` emits dist/ for hosting.
 Read docs/handover.md for the design principles and the prototype's decision log before
 changing gameplay: each tuned value and rule there has a playtest reason.
+The game runs in phases with no reset (`State.phase`): `lab` (Acts 0–1), `winter` (hand-wired
+hidden layers, Insight, research), `spring` (backprop; Act 2 starts here). The first prestige is
+planned for the ending, about 10 hours in (docs/act-2-design.md).
 
 ## Commands
 
 - `pnpm check`: type check, unit tests, golden pacing test and browser checks. Run before every commit.
 - `pnpm test:dist`: the browser checks against the built page. Run after touching the build or imports.
 - `pnpm test`: fast, Node only. `pnpm test:e2e`: headless Chromium.
-- `pnpm pace [--set "<js with core as C>"] [--snap] [--runs 2] [--write-baseline]`: pacing report.
+- `pnpm pace [--set "<js with core as C>"] [--snap] [--write-baseline]`: pacing report.
 - `pnpm shots`: screenshots to shots/. Look at them after any visual change.
 - `pnpm dev`: serve on http://127.0.0.1:5173/.
 
@@ -21,7 +24,7 @@ changing gameplay: each tuned value and rule there has a playtest reason.
 - Economy changes: try them with `pnpm pace --set ...` first, then put the values into
   src/core.ts, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
   src/playtest.ts. Say in the commit how the milestone times moved.
-- The save key `gradient-proto-v5` and the state field `v: 5` (src/main.ts, src/core.ts
+- The save key `gradient-proto-v6` and the state field `v: 6` (src/main.ts, src/core.ts
   `State` and `fresh()`) go up together whenever the state shape changes.
 - TypeScript: erasable syntax only (no enum, namespace or parameter properties; `tsc` enforces
   it), import local files with their `.ts` extension, and `import type` for types.

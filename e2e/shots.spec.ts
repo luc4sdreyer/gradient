@@ -4,6 +4,8 @@
 import { test, SAVE_KEY } from './fixtures.ts';
 import * as C from '../src/core.ts';
 import type { State } from '../src/core.ts';
+import { jumpState } from '../src/playtest.ts';
+import { wiring } from '../tools/bot.ts';
 
 const ladderSolved = Object.fromEntries(C.LADDER.map(k => [k, true]));
 const allBought = { hebb: true, ptron: true, noisy: true, xor: true, p_or: true, p_nand: true, p_cloud: true, p_gap: true, p_drift: true };
@@ -24,8 +26,23 @@ const STATES: Record<string, Partial<State> | null> = {
   },
   d_after: {
     signal: 0, life: 3.1e6, lv: { cell: 59, gain: 7, patch: 3 }, has: allBought, solved: ladderSolved,
-    ds: 'xor', w: [0.06, 0.05, 0.02], winter: true, log: ['Signal is gone, and confidence with it.'],
+    ds: 'xor', w: [0.06, 0.05, 0.02], wall: true, log: ['Signal is gone, and confidence with it.'],
   },
+  e_winter: (() => {
+    // XOR half wired: one line in place, the other still level
+    const s = jumpState('winter', { log: ['Nobody knew how to train one, so you wire it by hand.'], run: 1 });
+    const n = C.net(s)!;
+    n.h[0] = [...wiring(C).xor.h[0]!];
+    s.insight = 12;
+    return s;
+  })(),
+  f_spring: (() => {
+    // backprop a few seconds into learning XOR
+    const s = jumpState('backprop', { log: ['1986. Backpropagation.'], run: 1 });
+    C.buy(s, 'r_rumel');
+    for (let i = 0; i < 40; i++) C.tick(s, 0.1, C.rng(1));
+    return s;
+  })(),
 };
 const VIEWS = [
   { width: 1280, height: 860, theme: 'light', fullPage: false },

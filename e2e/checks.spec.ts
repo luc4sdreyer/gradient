@@ -3,12 +3,14 @@
 import type { Page } from '@playwright/test';
 import { test, expect, state, setState, jump, SAVE_KEY } from './fixtures.ts';
 import * as C from '../src/core.ts';
+import { wiring } from '../tools/bot.ts';
 import type { DatasetId, Vec2, Weights } from '../src/core.ts';
 import type { Stage } from '../src/playtest.ts';
 
 const STAGES: Record<Stage, DatasetId> = {
   and: 'and', or: 'or', nand: 'nand', cloud: 'cloud', gap: 'gap', drift: 'drift',
-  hebb: 'drift', ptron: 'gap', noisy: 'noisy', demo: 'noisy', winter: 'xor',
+  hebb: 'drift', ptron: 'gap', noisy: 'noisy', demo: 'noisy', after: 'xor',
+  winter: 'xor', island: 'island', ell: 'ell', backprop: 'xor',
 };
 
 /** maps data coordinates (−1…1) to page pixels, as the page's geo() does */
@@ -105,12 +107,12 @@ test('every Jump to stage loads without errors and lands on its dataset', async 
   for (const [stage, ds] of Object.entries(STAGES)) {
     await jump(page, stage);
     expect((await state(page)).ds, stage).toBe(ds);
-    await expect(page.locator('#dsname')).toHaveText(C.DS[ds].name);
+    await expect(page.locator('#dsname')).toHaveText(new RegExp(`^${C.DS[ds].name}( · |$)`));
     await expect(page.locator('#jump')).toHaveValue('');
   }
 });
 
-test('the Navy demonstration locks the lab, drains signal, then unlocks the winter and every dataset', async ({ page }) => {
+test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card, and the winter starts when you choose', async ({ page }) => {
   await jump(page, 'demo');
   await page.click('[data-sp="20"]');
   await page.click('[data-u="xor"]');
@@ -130,25 +132,90 @@ test('the Navy demonstration locks the lab, drains signal, then unlocks the wint
   expect(mid.t).toBeLessThan(C.K.SCENE);
   expect(mid.signal).toBeLessThanOrEqual(mid.start * (1 - mid.t / C.K.SCENE) + 1e-6);
 
-  await expect(page.locator('#winter')).toBeEnabled({ timeout: 10_000 }); // 40 s of game time at 20×
+  // Act 1 ends on a card (40 s of game time at 20×)
+  await expect(page.locator('#endh')).toHaveText('Act 1 complete', { timeout: 10_000 });
+  await expect(page.locator('#endstats')).toContainText('of 6 problems solved');
   // (signal may climb again afterwards: the perceptron thrashing on XOR has lucky stretches)
-  expect((await state(page)).winter).toBe(true);
+  expect((await state(page)).wall).toBe(true);
   await expect(page.locator('#log')).toContainText('Signal is gone, and confidence with it.');
-  await expect(page.locator('#fire')).toBeEnabled();
-  await expect(page.locator('main')).not.toHaveClass(/locked/);
   await expect(page.locator('#log')).toContainText('Minsky and Papert');
 
-  // scenes, not traps: nothing stays locked
+  // scenes, not traps: decline the card and nothing stays locked
+  await page.click('#endalt');
+  await expect(page.locator('#end')).toBeHidden();
+  await expect(page.locator('#fire')).toBeEnabled();
+  await expect(page.locator('main')).not.toHaveClass(/locked/);
   await page.click('[data-d="and"]');
   expect((await state(page)).ds).toBe('and');
 
-  // entering the winter pays the Insight its button promises
-  await setState(page, { life: 49 * C.K.INS_DIV });
-  await expect(page.locator('#winter')).toHaveText('Enter the AI Winter · +7 Insight');
+  // the winter waits in the panel; entering it closes the lab
   await page.click('#winter');
   const k = await state(page);
-  expect(k.run).toBe(2);
-  expect(k.insight).toBe(7);
+  expect(k.phase).toBe('winter');
+  expect(k.ds).toBe('xor');
+  await expect(page.locator('#era')).toHaveText('The AI Winter · 1969–1986');
+  await expect(page.locator('#siglab')).toHaveText('Insight');
+  await expect(page.locator('#sig')).toHaveText('0');
+  await expect(page.locator('[data-u="cell"]')).toHaveCount(0);
+  await expect(page.locator('#ins')).toBeHidden();
+  await expect(page.locator('#log li').first()).toContainText('Lighthill');
+});
+
+test('in the winter you wire XOR by hand: move one line, flip it, set the output, and earn Insight', async ({ page }) => {
+  await jump(page, 'winter');
+  await expect(page.locator('#combs')).toBeVisible();
+  const before = (await state(page)).nets.xor ?? null;
+  const px = await plot(page);
+  // the second unit starts level at y = 0.25; its centre handle is where it crosses x = 0
+  const h0 = before ? before.h : [[0, 1, 0.25], [0, 1, -0.25]];
+  const [hx, hy] = px(0, 0.25);
+  await page.mouse.move(hx, hy);
+  await page.mouse.down();
+  await page.mouse.move(hx, hy - 40, { steps: 5 });
+  await page.mouse.up();
+  let n = (await state(page)).nets.xor!;
+  expect(n.h[0]).toEqual(h0[0]); // the other line stays put
+  expect(n.h[1]![2]).not.toBeCloseTo(h0[1]![2]!, 2);
+
+  await page.click('#flip'); // flips the line you last touched
+  const flipped = (await state(page)).nets.xor!.h[1]!;
+  expect(flipped[1]).toBeCloseTo(-n.h[1]![1]!, 6);
+  await page.click('[data-c="or"]');
+  expect((await state(page)).nets.xor!.comb).toBe('or');
+  await expect(page.locator('[data-c="or"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('[data-c="and"]');
+
+  // wire the known solution and fire until the streak proves it
+  const solution = wiring(C).xor;
+  await page.evaluate(sol => {
+    const g = window.gradient;
+    sol.h.forEach((w, i) => g.core.setUnit(g.state, i, w));
+    g.core.setComb(g.state, sol.comb);
+  }, solution);
+  for (let i = 0; i < 120 && !(await state(page)).solved.xor; i++) await page.click('#fire');
+  n = (await state(page)).nets.xor!;
+  expect((await state(page)).solved.xor).toBe(true);
+  await expect(page.locator('#log')).toContainText('XOR, solved by hand');
+  expect((await state(page)).insight).toBeGreaterThan(0);
+  await expect(page.locator('[data-u="p_island"]')).toBeVisible();
+  await expect(page.locator('[data-u="r_linn"]')).toBeVisible();
+});
+
+test('backprop ends the winter and learns XOR on screen', async ({ page }) => {
+  await jump(page, 'backprop');
+  await page.click('[data-sp="5"]');
+  await page.click('[data-u="r_rumel"]');
+  await expect(page.locator('#era')).toHaveText('Act 2 · Backpropagation, 1986');
+  await expect(page.locator('#fire')).toBeDisabled();
+  await expect(page.locator('#dsname')).toHaveText('XOR · 2 hidden units');
+  await expect(page.locator('#endh')).toHaveText('Backpropagation, 1986', { timeout: 15_000 });
+  await expect(page.locator('#endbody')).toContainText('passes over the data');
+  expect((await state(page)).thawed).toBe(true);
+  await page.click('#endok');
+  await expect(page.locator('#end')).toBeHidden();
+  // keep playing: backprop trains the other problems too
+  await page.click('[data-d="island"]');
+  await expect(page.locator('#dsname')).toHaveText('Island · 4 hidden units');
 });
 
 test('Wipe save starts over', async ({ page }) => {
