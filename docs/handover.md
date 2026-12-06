@@ -32,6 +32,7 @@ These principles came out of Lucas's playtest feedback on the prototype. Treat t
 8. **Direct controls.** Pointer movement must map roughly onto the line's position and rotation, with no snapping and no losing the line when the pointer leaves the plot.
 9. **Every work-in-progress build has playtest tools:** jump to any stage, speed controls, and buttons to add resources.
 10. **Grounded in real history.** Dramatised events are allowed but must be known as such (the Navy demonstration of XOR is invented; the 1958 press coverage and Minsky and Papert's 1969 book are real).
+11. **Every upgrade has an effect on play.** This is an idle game, not an interactive documentary: the point is to make a number grow faster. Each upgrade must change something the player can feel, even a little: more income, a faster or new way to earn, an automation, a new problem, a new decision. History is the flavour on a mechanic, never the whole upgrade. An upgrade that only unlocks the next one and adds a log line does not count.
 
 ## The original concept pitch
 
@@ -84,6 +85,7 @@ The prototype went through five rounds of playtest feedback in one day. Each cha
 | 6 | Move the first prestige to 6–12 hours, like Paperclips | The Act 2 design and its 10-hour arc | Not yet applied to the prototype (see Known issues) |
 | 7 | The opening still runs too fast: a few Fires and a few photocells and you fly through the datasets. Railroad the order with prices: about 300 clicks before the first photocell, which then does almost nothing, and about 5 minutes per dataset for a new player | Photocell 300 (×1.1 each, was 12 and ×1.2), amplifier 1,000, problems 900 / 1,300 / 3,500 / 10,000 / 22,000, Hebb 40,000, perceptron 50,000, Noisy blobs 80,000. The bot takes 3.5 to 4.5 minutes per problem (was under 1), and a bot firing 10 times a second about 3. `pnpm pace --novice` (2 Fires a second, slow and imprecise) takes 5 to 6.5 minutes per problem and reaches its first photocell after about 300 Fires | Cheap photocells were compounding from the first minute, so automation outran the player's understanding of the line |
 | 8 | On the Act 1 build: is there any point going back to an earlier dataset? Drift paying less than Narrow gap with its margin bonus feels unintentional, so new datasets should pay at least ×4. The final review can be bought before review 9 is passed, skipping it | Drift pays ×4.5, the lowest value at which it out-earns Narrow gap under every learning rule, and a test keeps each dataset paying more than the one before. The final review needs every Navy review passed. Act 0 has no dataset chooser (buying a problem switches to it); Act 1 offers only where you earn (Drift and the overlapping datasets), with a review's clean dataset reached from the review | Going back paid only through an accident of numbers; a chooser with no real choice is clutter. Round 4's "nothing stays locked" stays true where it matters: after the demonstration, Act 1's datasets are all still open |
+| 9 | The Linnainmaa research upgrade does nothing. Every upgrade should have some impact on the game: this is an idle game, not an interactive documentary, and the central point is increasing production | Principle 11: every upgrade has an effect on play | Not yet applied: the Linnainmaa and Werbos research upgrades still only unlock the next one (see Known issues) |
 
 ## Prototype technical state
 
@@ -175,6 +177,7 @@ The biggest issue is structural: the prototype still treats the AI Winter as a p
 
 **Smaller issues:**
 
+- **Two upgrades have no effect, against principle 11:** Linnainmaa's reverse-mode differentiation (1970) and Werbos's errors propagated backwards (1974) only unlock the next research upgrade. Options that fit the history: Linnainmaa shows each hand-wired weight's gradient as a hint, and Werbos lets hidden units train a little by themselves.
 - Pacing comes from a bot that learns better than a person, even in its novice profile. No human timings have been measured yet.
 - The stretch from Hebb to the perceptron (about 2 minutes) has no decisions in it, only buying photocells and amplifiers.
 - OR and NAND have hidden labels, but their briefs state the truth table, so hiding adds little there. This is deliberate for now: the gates are the tutorial.

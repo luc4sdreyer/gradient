@@ -270,6 +270,7 @@ AppMagic's revenue figures cover different timeframes, so they are not directly 
 9. **Ship an ending**, even if optional content follows it.
 10. **Place each act on the interactivity spectrum on purpose**, from clicker to zero-player, and move between points as the game goes on.
 11. **Design the return:** show what changed while the player was away, and give at least one reason to come back that doesn't punish absence.
+12. **Give every upgrade an effect on play.** The genre is about making a number grow faster, so a purchase that only unlocks the next purchase, or only tells a story, is a dead click. Theme and history belong on top of a mechanic, never in place of one.
 
 ## Sources
 
