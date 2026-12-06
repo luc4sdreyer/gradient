@@ -37,6 +37,8 @@ export interface BotRun {
   levels: Record<LevelId, number>;
   /** Insight held right after each winter purchase */
   insightAt: Record<string, number>;
+  /** Insight a second (mainframe, students and the bot's own Fire) right after each winter purchase */
+  incomeAt: Record<string, number>;
   /** the random units each winter problem had when the winter ended */
   wunits: Partial<Record<WinterId, number>>;
   life: number;
@@ -86,7 +88,7 @@ export const PLAN: Record<SpringId, { h1: number; h2: number; lr: number }> = {
 export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
-  const insightAt: Record<string, number> = {};
+  const insightAt: Record<string, number> = {}, incomeAt: Record<string, number> = {};
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0, stuck = 0, finished = false;
   const misses: number[] = [];
   /* tuning the dial, per dataset: the rate being tried, the average accuracy seen at each rate tried,
@@ -224,6 +226,10 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
         marks[once.id] = s.t;
         snap[once.id] ??= { cell: s.lv.cell, gain: s.lv.gain, patch: s.lv.patch };
         if (once.cur === 'insight') insightAt[once.id] = s.insight;
+        if (s.phase === 'winter') {
+          const a = C.accuracy(s);
+          incomeAt[once.id] = (C.rate(s) + C.hands(s) + play.cps) * (a - C.K.LOSS * (1 - a)) * C.value(s);
+        }
         break;
       }
       const rep = vis.filter(u => !u.once).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
@@ -233,6 +239,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
         C.buy(s, rep.id);
         if (rep.id === 'cell' && s.lv.cell === 1) marks.cell1 = s.t;
         if (rep.id === 'ws' || rep.id === 'data') marks[rep.id + s.lv[rep.id]] ??= s.t;
+        if (rep.id === 'ug' && [1, 10, 20].includes(s.lv.ug)) marks['ug' + s.lv.ug] ??= s.t;
       }
       else break;
     }
@@ -246,6 +253,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     snap,
     levels: { ...s.lv },
     insightAt,
+    incomeAt,
     wunits: { ...s.wunits },
     life: s.life,
     thawed: s.thawed,
@@ -267,8 +275,11 @@ const NAMES: Record<string, string> = {
   pr_nyt: 'The New York Times', pr_popsci: 'Popular science feature', pr_book: 'Principles of Neurodynamics',
   pr_congress: 'Congressional briefing',
   xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
-  solve_xor: 'XOR taught by hand', p_island: 'Island bought', solve_island: 'Island taught',
-  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L taught', r_werbos: 'Werbos (1974)',
+  solve_xor: 'XOR solved (winter)', p_island: 'Island bought', solve_island: 'Island solved',
+  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L solved', r_werbos: 'Werbos (1974)',
+  ug1: 'Undergraduate 1', ug10: 'Undergraduate 10', ug20: 'Undergraduate 20', c_dram: 'Semiconductor memory (1970)', c_4004: 'Microprocessor (1971)',
+  c_altair: 'Altair 8800 (1975)', c_vax: 'VAX-11/780 (1977)', p_stripes: 'Stripes bought', solve_stripes: 'Stripes solved',
+  p_twin: 'Two islands bought', solve_twin: 'Two islands solved',
   r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',
   proved_xor: 'XOR proved', ws1: 'Workstation 1', ws2: 'Workstation 2', ws3: 'Workstation 3', ws4: 'Workstation 4', ws5: 'Workstation 5', data1: 'More data 1', data2: 'More data 2', p_rings: 'Rings bought', proved_rings: 'Rings proved',
   p_moons: 'Two moons bought', proved_moons: 'Two moons proved', r_deep: 'Two hidden layers',

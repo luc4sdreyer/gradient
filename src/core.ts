@@ -29,7 +29,7 @@ export interface Point { x: number; y: number; t: Label }
 export type Phase = 'lab' | 'winter' | 'spring';
 export type LadderId = 'and' | 'or' | 'nand' | 'cloud' | 'gap' | 'drift';
 /** the problems of the winter, solved with random hidden layers */
-export type WinterId = 'xor' | 'island' | 'ell';
+export type WinterId = 'xor' | 'island' | 'ell' | 'stripes' | 'twin';
 /** Act 1's overlapping data, where the Widrow–Hoff rule beats the perceptron */
 export type OverlapId = 'noisy' | 'hydro' | 'radar';
 /** the problems of the spring, designed by you and trained by backprop: XOR, then four new ones */
@@ -39,11 +39,13 @@ export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
 export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
 export type SpringProblemId = `p_${Exclude<SpringId, 'xor'>}`;
 export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel' | 'r_deep';
+/** the winter's semiconductor upgrades, each doubling the mainframe */
+export type ChipId = 'c_dram' | 'c_4004' | 'c_altair' | 'c_vax';
 /** lab: photocell, amplifier, patch panel; spring: workstation speed, training data */
-export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'unit';
+export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'unit' | 'ug';
 /** Act 1's press upgrades, in the order they go on sale */
 export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
-export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
+export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | ChipId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
@@ -169,7 +171,7 @@ export interface Net {
 }
 
 export interface State {
-  v: 9;
+  v: 10;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -219,6 +221,8 @@ export interface State {
   /** game time when Act 1 ended and when the winter began */
   wallAt: number | null;
   winterAt: number | null;
+  /** the winter's undergraduates: fractional samples carried to the next tick */
+  hands: number;
   /** fractional photocell samples carried to the next tick */
   carry: number;
   /** index of the last sample fired */
@@ -256,18 +260,22 @@ export const DS: Record<DatasetId, Dataset> = {
   xor: { name: 'XOR', val: 40, brief: 'Matching corners are red, opposite corners blue. No straight line can beat 75%.' },
   island: { name: 'Island', val: 0, brief: '' },
   ell: { name: 'L', val: 0, brief: '' },
+  stripes: { name: 'Stripes', val: 0, brief: '' },
+  twin: { name: 'Two islands', val: 0, brief: '' },
   rings: { name: 'Rings', val: 0, brief: '' },
   moons: { name: 'Two moons', val: 0, brief: '' },
   spiral: { name: 'Spiral', val: 0, brief: '' },
   checker: { name: 'Checkerboard', val: 0, brief: '' },
 };
 export const LADDER: readonly DatasetId[] = ['and', 'or', 'nand', 'cloud', 'gap', 'drift'];
-export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell'];
+export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell', 'stripes', 'twin'];
 export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
 export const WINTER: Record<WinterId, WinterProblem> = {
   xor: { val: 1, need: 30, start: 2, unit: 12, brief: 'XOR again, the problem that ended Act 1. Two random lines will not do it; a dozen might.' },
   island: { val: 1.5, need: 40, start: 2, unit: 25, brief: 'A red island in a blue sea. Most of it is sea, so even a poor network earns; fencing the island in takes many more units.' },
   ell: { val: 2, need: 50, start: 2, unit: 40, brief: 'An L of red around a blue corner: two arms, and units cost more here.' },
+  stripes: { val: 8, need: 60, start: 2, unit: 160, brief: 'Diagonal stripes, red and blue in turn. Every boundary is parallel, and random lines almost never are: this takes a crowd of them.' },
+  twin: { val: 25, need: 70, start: 2, unit: 2000, brief: 'Two red islands in a blue sea: two closed regions for one network to fence in.' },
 };
 export const SPRING_LADDER: readonly SpringId[] = ['xor', 'rings', 'moons', 'spiral', 'checker'];
 export const isSpringId = (d: DatasetId): d is SpringId => (SPRING_LADDER as readonly DatasetId[]).includes(d);
@@ -296,11 +304,14 @@ function corners(r: () => number, lab: (sx: number, sy: number) => Label): Point
   return P;
 }
 
-const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, hydro: 31, radar: 47, xor: 37, island: 41, ell: 43, rings: 53, moons: 59, spiral: 61, checker: 67 };
+const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, hydro: 31, radar: 47, xor: 37, island: 41, ell: 43, stripes: 71, twin: 73, rings: 53, moons: 59, spiral: 61, checker: 67 };
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /** the island: a triangle with inradius ISLAND.r around ISLAND.c; the L: two half-planes joined */
 export const ISLAND = { c: [0.05, -0.05] as Vec2, r: 0.42, normals: [90, 210, 330].map(a => [Math.cos(rad(a)), Math.sin(rad(a))] as Vec2) };
+/** Stripes: bands STRIPES.w wide across the direction n; Two islands: two red discs (x, y, radius) */
+export const STRIPES = { n: [Math.cos(rad(30)), Math.sin(rad(30))] as Vec2, w: 0.62 };
+export const TWIN: [number, number, number][] = [[-0.4, 0.38, 0.4], [0.42, -0.36, 0.42]];
 export const ELL = { lines: [[Math.cos(rad(80)), Math.sin(rad(80)), -0.3], [Math.cos(rad(-10)), Math.sin(rad(-10)), -0.25]] as Weights[] };
 
 /** points of a spring problem: the training pool (seed) or the test set (seed + 1000) */
@@ -380,6 +391,15 @@ function makeData(id: DatasetId): Point[] {
     } else if (id === 'ell') {
       const m = Math.max(...ELL.lines.map(w => w[0] * x + w[1] * y + w[2]));
       if (Math.abs(m) < 0.06) continue;
+      t = m > 0 ? 1 : -1;
+    } else if (id === 'stripes') {
+      // diagonal bands STRIPES.w wide, red in the middle: every boundary is parallel, which random lines rarely are
+      const d = x * STRIPES.n[0] + y * STRIPES.n[1], m = Math.cos((Math.PI * d) / STRIPES.w);
+      if (Math.abs(m) < 0.2) continue;
+      t = m > 0 ? 1 : -1;
+    } else if (id === 'twin') {
+      const m = Math.max(...TWIN.map(([cx, cy, r]) => r - Math.hypot(x - cx, y - cy)));
+      if (Math.abs(m) < 0.05) continue;
       t = m > 0 ? 1 : -1;
     }
     if (Math.abs(x) > 0.97 || Math.abs(y) > 0.97) continue;
@@ -464,6 +484,13 @@ export const PRESS: [PressId, string, number, number][] = [
 ];
 export const pressBought = (s: State): PressId[] => PRESS.map(p => p[0]).filter(id => s.has[id]);
 const cold = { phase: 'winter', cur: 'insight' } as const;
+/** the winter's machines: id, name, what it was, Insight price. Each doubles the mainframe. */
+export const CHIPS: [ChipId, string, string, number][] = [
+  ['c_dram', 'Semiconductor memory (1970)', 'The Intel 1103, the first DRAM chip on sale: core memory is on its way out.', 1600],
+  ['c_4004', 'The microprocessor (1971)', 'The Intel 4004: a whole processor on one chip.', 4800],
+  ['c_altair', 'The Altair 8800 (1975)', 'A computer kit for $439, and a department can have its own.', 40000],
+  ['c_vax', 'The VAX-11/780 (1977)', 'DEC’s minicomputer: a million instructions a second, and the department’s own.', 3e5],
+];
 const warm = { phase: 'spring', cur: 'insight' } as const;
 const sprob = (k: Exclude<SpringId, 'xor'>, base: number, prev: SpringId, desc: string): OnceUpgrade => ({
   id: `p_${k}`, ds: k, name: 'Problem: ' + DS[k].name, desc, base, once: true, ...warm, req: s => s.proved[prev] !== undefined,
@@ -491,13 +518,21 @@ export const UP: Upgrade[] = [
   { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab,
     req: s => !!s.has.pr_congress && s.reviews >= REVIEWS.length },
   // the winter: problems and the research chain to backpropagation, paid in Insight
-  { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line, which the output learns to weigh. The mainframe runs every unit you wire: +0.5 samples a second.', base: 0, rate: 1.3, ...cold,
+  { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line, which the output learns to weigh. The mainframe runs every unit you wire: half a sample a second, more on faster machines.', base: 0, rate: 1.3, ...cold,
     req: s => { const n = net(s); return !!n && !n.trained && n.h.length < K.MAXR; } },
   { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 325, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 1100, once: true, ...cold, req: s => !!s.solved.island },
   { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 650, once: true, ...cold, req: s => !!s.solved.xor },
   { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 2500, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
-  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what a dozen random ones did. Ends the winter.', base: 9000, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
+  // the second half of the winter: grunt work, faster machines, harder problems
+  { id: 'ug', name: 'Undergraduate', desc: 'Fires a sample a second for you, as you would, and counts toward your streak. Grunt work.', base: 600, rate: 1.15, ...cold, req: s => !!s.has.r_werbos },
+  ...CHIPS.map(([id, name, desc, base], i): OnceUpgrade => ({
+    id, name, desc: `${desc} The mainframe runs ×2 as fast.`, base, once: true, ...cold,
+    req: s => (i === 0 ? !!s.has.r_werbos : !!s.has[CHIPS[i - 1]![0]]) && (i < 2 || !!s.solved[i === 2 ? 'ell' : 'stripes']),
+  })),
+  { id: 'p_stripes', name: 'Problem: Stripes', desc: `Parallel bands. Pays ×${WINTER.stripes.val} Insight.`, ds: 'stripes', base: 10000, once: true, ...cold, req: s => !!s.solved.ell && !!s.has.r_werbos },
+  { id: 'p_twin', name: 'Problem: Two islands', desc: `Two closed regions. Pays ×${WINTER.twin.val} Insight.`, ds: 'twin', base: 1.8e5, once: true, ...cold, req: s => !!s.solved.stripes },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what dozens of random ones did. Ends the winter; the spring’s Insight starts from nothing.', base: 1.5e6, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.twin },
   // the spring: Act 2's first chapter, paid in Insight from proofs and citations
   { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second.', base: 50, rate: 2.5, ...warm, req: s => s.proved.xor !== undefined },
   sprob('rings', 80, 'xor', 'A closed boundary: more units bend it into a loop.'),
@@ -549,6 +584,9 @@ export const K = {
   MAXR: 40,
   SETTLE: 4,
   MAINFRAME: 0.5,
+  /** undergraduates' samples a second each, and each semiconductor upgrade's mainframe multiplier */
+  UG: 1,
+  CHIP: 2,
   STUDENT: 2,
   PRUNE: 15,
   NUDGE: 0.03,
@@ -595,10 +633,10 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 9, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, unit: 0 }, has: {}, solved: {},
+  v: 10, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, unit: 0, ug: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
   nets: {}, wunits: {}, lr: K.LR, train: true, rounds: 0, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
-  carry: 0, last: 0, log: [],
+  carry: 0, hands: 0, last: 0, log: [],
 });
 
 export const rule = (s: State): Rule => (s.has.lms && s.lms ? 3 : s.has.ptron ? 2 : s.has.hebb ? 1 : 0);
@@ -649,7 +687,7 @@ export const out = (w: Weights, p: Point): Label => (w[0] * p.x + w[1] * p.y + w
    repeatable: unit k is a line through a random point of the data's box at a random angle, red on
    one side. The output weights are what Widrow–Hoff settles on (least squares on the units' ±1
    answers, a little ridge to keep them finite); `fit` caches them and `o` eases towards it. */
-const WINTER_SEEDS: Record<WinterId, number> = { xor: 458 * 7919, island: 94 * 7919, ell: 310 * 7919 };
+const WINTER_SEEDS: Record<WinterId, number> = { xor: 458 * 7919, island: 94 * 7919, ell: 310 * 7919, stripes: 505 * 7919, twin: 287 * 7919 };
 const BOXES: Partial<Record<WinterId, [number, number, number, number]>> = {};
 function box(id: WinterId): [number, number, number, number] {
   const D = DATA[id], xs = D.map(p => p.x), ys = D.map(p => p.y);
@@ -995,7 +1033,11 @@ export const wired = (s: State): number => {
 /** samples fired per second without you: photocells in the lab; in the winter, the mainframe, which
     runs every unit you have wired (MAINFRAME samples a second each), and Werbos's graduate student */
 export const rate = (s: State): number =>
-  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME * wired(s) + (s.has.r_werbos ? K.STUDENT : 0) : 0;
+  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME * wired(s) * chipMult(s) + (s.has.r_werbos ? K.STUDENT : 0) : 0;
+/** the mainframe's speed-up from the semiconductor upgrades bought */
+export const chipMult = (s: State): number => K.CHIP ** CHIPS.filter(c => s.has[c[0]]).length;
+/** samples fired per second for you, counting toward your streak: the winter's undergraduates */
+export const hands = (s: State): number => (s.phase === 'winter' ? K.UG * s.lv.ug : 0);
 
 export function learn(s: State, p: Point): void {
   if (s.phase !== 'lab') return;
@@ -1157,6 +1199,8 @@ export function enterWinter(s: State): boolean {
 /** backprop arrives: every network becomes a smooth one that trains itself from random weights */
 function thaw(s: State): void {
   for (const k of WINTER_LADDER) if (s.nets[k]) s.wunits[k] = s.nets[k].h.length;
+  // the winter's numbers were its own: the spring's Insight starts from nothing
+  s.insight = 0;
   s.phase = 'spring';
   s.streak = 0;
   s.rounds = s.evalT = 0;
@@ -1171,6 +1215,11 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
   const n = Math.floor(s.carry);
   s.carry -= n;
   fire(s, n, rnd);
+  // the undergraduates fire as you would: their samples count toward the streak
+  s.hands += hands(s) * dt;
+  const u = Math.floor(s.hands);
+  s.hands -= u;
+  if (u) fire(s, u, rnd, true);
   if (checkSolve(s)) ev.push('solved');
   /* Navy reviews: one open at a time. Time at or above the target fills the hold, time below
      drains it, and time on other datasets pauses it. A missed deadline costs Hype, never signal,
@@ -1284,7 +1333,7 @@ export function offline(s: State, sec: number): number {
     return g;
   }
   if (s.scene) return 0;
-  const a = accuracy(s), g = rate(s) * (a - K.LOSS * (1 - a)) * value(s) * sec;
+  const a = accuracy(s), g = (rate(s) + hands(s)) * (a - K.LOSS * (1 - a)) * value(s) * sec;
   if (g <= 0) return 0;
   if (s.phase === 'winter') {
     s.insight += g;

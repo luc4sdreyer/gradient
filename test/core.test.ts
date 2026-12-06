@@ -3,7 +3,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../src/core.ts';
-import type { DatasetId, LadderId, Point, SpringId, State, Weights } from '../src/core.ts';
+import type { DatasetId, LadderId, Point, SpringId, State, Weights, WinterId } from '../src/core.ts';
 import { PLAN } from '../tools/bot.ts';
 
 const rnd = () => C.rng(99);
@@ -566,7 +566,7 @@ describe('the winter: a phase change, not a reset', () => {
   };
   const winterAll = (): State => {
     const s = inWinter();
-    Object.assign(s.has, { p_island: true, p_ell: true });
+    Object.assign(s.has, { p_island: true, p_ell: true, p_stripes: true, p_twin: true });
     return s;
   };
   const unitUp = C.UP.find((u): u is C.RepeatUpgrade => u.id === 'unit')!;
@@ -643,13 +643,15 @@ describe('the winter: a phase change, not a reset', () => {
     assert.ok(Math.abs(n.o[n.h.length - 1]! - n.fit![n.h.length - 1]!) < 0.02);
   });
 
-  test('accuracy climbs as units are bought, never dipping: each problem reaches 95% within 16 units', () => {
+  test('accuracy climbs as units are bought, never dipping: 95% within 16 units on the first three problems, 30 on the last two', () => {
     const s = winterAll();
-    s.insight = 1e9;
+    s.insight = 1e12;
+    const within: Record<WinterId, number> = { xor: 16, island: 16, ell: 16, stripes: 30, twin: 30 };
     for (const id of C.WINTER_LADDER) {
       C.choose(s, id);
+      assert.equal(s.ds, id);
       let best = C.accuracy(s), at95 = 0;
-      for (let k = C.WINTER[id].start; k < 24; k++) {
+      for (let k = C.WINTER[id].start; k < 32; k++) {
         C.buy(s, 'unit');
         settle(s);
         const a = C.accuracy(s);
@@ -657,7 +659,7 @@ describe('the winter: a phase change, not a reset', () => {
         best = Math.max(best, a);
         if (!at95 && a >= 0.95) at95 = k + 1;
       }
-      assert.ok(at95 && at95 <= 16, `${id} reached 95% at ${at95} units`);
+      assert.ok(at95 && at95 <= within[id], `${id} reached 95% at ${at95} units`);
     }
   });
 
@@ -741,11 +743,68 @@ describe('the winter: a phase change, not a reset', () => {
     s.solved.island = true;
     assert.deepEqual(buyable(), ['p_ell', 'r_werbos']);
     C.buy(s, 'r_werbos');
-    assert.equal(C.buy(s, 'r_rumel'), false, 'needs the L solved');
     C.buy(s, 'p_ell');
     s.solved.ell = true;
+    C.buy(s, 'p_stripes');
+    assert.equal(s.ds, 'stripes');
+    assert.equal(C.buy(s, 'p_twin'), false, 'needs Stripes solved');
+    s.solved.stripes = true;
+    C.buy(s, 'p_twin');
+    assert.equal(C.buy(s, 'r_rumel'), false, 'needs Two islands solved');
+    s.solved.twin = true;
     s.insight = 0;
     assert.equal(C.buy(s, 'r_rumel'), false, 'unaffordable');
+  });
+
+  test('undergraduates fire for you after Werbos: income, and samples that count toward your streak', () => {
+    const s = winterAll();
+    const ug = C.UP.find(u => u.id === 'ug')!;
+    assert.equal(C.visible(s, ug), false, 'not before Werbos');
+    s.has.r_werbos = true;
+    s.insight = 1e9;
+    for (let k = 0; k < 10; k++) C.buy(s, 'ug');
+    assert.equal(C.hands(s), 10 * C.K.UG);
+    C.buy(s, 'unit');
+    for (let k = 0; k < 10; k++) C.buy(s, 'unit');
+    settle(s);
+    s.solved.xor = true; // so reaching 30 doesn't solve it and reset the streak
+    s.streak = 0;
+    const r = rnd();
+    for (let k = 0; k < 30; k++) C.tick(s, 0.1, r);
+    assert.ok(s.streak >= 15, `the streak grew to ${s.streak} in 3 s without a click`);
+    const was = s.insight;
+    C.offline(s, 60);
+    assert.ok(s.insight - was > 60 * C.rate(s) * 0.5 * C.value(s), 'they work while you are away too');
+  });
+
+  test('the semiconductor upgrades come in order, each doubling the mainframe', () => {
+    const s = winterAll();
+    Object.assign(s.solved, { xor: true, island: true });
+    s.insight = 1e9;
+    const base = C.rate(s), chips = C.CHIPS.map(c => c[0]);
+    assert.equal(C.buy(s, 'c_dram'), false, 'not before Werbos');
+    s.has.r_werbos = true;
+    assert.equal(C.buy(s, 'c_4004'), false, 'in order');
+    assert.equal(C.buy(s, 'c_dram'), true);
+    assert.equal(C.buy(s, 'c_4004'), true);
+    assert.equal(C.buy(s, 'c_altair'), false, 'needs the L solved');
+    s.solved.ell = true;
+    assert.equal(C.buy(s, 'c_altair'), true);
+    assert.equal(C.buy(s, 'c_vax'), false, 'needs Stripes solved');
+    s.solved.stripes = true;
+    assert.equal(C.buy(s, 'c_vax'), true);
+    assert.ok(chips.every(c => s.has[c]));
+    assert.equal(C.rate(s), (base - 0) * 16 + C.K.STUDENT, 'the mainframe runs ×16, the student as before');
+  });
+
+  test('opening a new late problem never lowers output: its starting network out-earns the last one at 95%', () => {
+    const net = (a: number) => a - C.K.LOSS * (1 - a);
+    const s = winterAll();
+    for (const [prev, next] of [['ell', 'stripes'], ['stripes', 'twin']] as const) {
+      C.choose(s, next);
+      const start = C.accuracy(s);
+      assert.ok(C.WINTER[next].val * net(start) > C.WINTER[prev].val * net(0.95), `${next} starts at ${start}`);
+    }
   });
 
   test('Linnainmaa rewires the weakest unit every few seconds and keeps only what helps: accuracy rises and never falls', () => {
@@ -794,8 +853,8 @@ describe('backpropagation (the spring)', () => {
     const s = C.fresh();
     Object.assign(s, { wall: true });
     C.enterWinter(s);
-    Object.assign(s.solved, { xor: true, island: true, ell: true });
-    Object.assign(s.has, { p_island: true, p_ell: true, r_linn: true, r_werbos: true });
+    Object.assign(s.solved, { xor: true, island: true, ell: true, stripes: true, twin: true });
+    Object.assign(s.has, { p_island: true, p_ell: true, p_stripes: true, p_twin: true, r_linn: true, r_werbos: true });
     s.ds = 'ell';
     s.insight = C.UP.find(u => u.id === 'r_rumel')!.base;
     return s;
@@ -804,7 +863,9 @@ describe('backpropagation (the spring)', () => {
   test('arrives with the last research: smooth units, from random weights, back on XOR', () => {
     const s = ready();
     s.nets.xor = C.randomNet('xor');
+    s.insight += 500;
     assert.equal(C.buy(s, 'r_rumel'), true);
+    assert.equal(s.insight, 0, 'the winter\'s numbers stay in the winter');
     assert.equal(s.wunits.xor, C.WINTER.xor.start, 'the winter\'s units are remembered');
     assert.equal(s.phase, 'spring');
     assert.equal(s.ds, 'xor');

@@ -81,6 +81,8 @@ runs.forEach((r, i) => {
   const wu = Object.entries(r.wunits).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ');
   console.log(`  Winter: random units at the end ${wu || 'none'}`);
   console.log(`  Insight left after each winter and spring purchase: ${held || 'none'}`);
+  const inc = Object.entries(r.incomeAt).map(([k, n]) => `${milestoneName(k)} ${n < 100 ? n.toFixed(1) : Math.round(n)}`).join(', ');
+  console.log(`  Insight a second at each winter purchase: ${inc || 'none'}`);
   console.log(`  Spring: workstations ${r.levels.ws}, data ${r.levels.data}${r.finished ? '' : ' (the spring never finished within three hours)'}`);
 });
 

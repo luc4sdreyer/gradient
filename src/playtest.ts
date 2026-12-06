@@ -10,7 +10,7 @@
 import * as C from './core.ts';
 import type { DatasetId, ProblemUpgradeId, SpringId, State } from './core.ts';
 
-export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptron', 'noisy', 'rival', 'promise', 'demo', 'after', 'winter', 'island', 'ell', 'backprop', 'spring', 'rings', 'moons', 'spiral', 'checker'] as const;
+export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptron', 'noisy', 'rival', 'promise', 'demo', 'after', 'winter', 'island', 'ell', 'stripes', 'twin', 'backprop', 'spring', 'rings', 'moons', 'spiral', 'checker'] as const;
 export type Stage = (typeof ORDER)[number];
 type Levels = [cell: number, gain: number, patch: number];
 
@@ -63,9 +63,21 @@ export function jumpState(st: Stage, from: Carried): State {
     Object.assign(k.has, { r_linn: true, p_ell: true });
     k.ds = 'ell';
   }
-  if (at('backprop')) {
+  if (at('stripes')) {
     k.solved.ell = true;
-    k.has.r_werbos = true;
+    Object.assign(k.has, { r_werbos: true, c_dram: true, c_4004: true, p_stripes: true });
+    k.lv.ug = 5;
+    k.ds = 'stripes';
+  }
+  if (at('twin')) {
+    k.solved.stripes = true;
+    Object.assign(k.has, { c_altair: true, p_twin: true });
+    k.lv.ug = 15;
+    k.ds = 'twin';
+  }
+  if (at('backprop')) {
+    Object.assign(k.solved, { ell: true, stripes: true, twin: true });
+    Object.assign(k.has, { r_werbos: true, p_stripes: true, p_twin: true });
     k.ds = 'xor';
     k.insight = C.UP.find(u => u.id === 'r_rumel')!.base;
   }
