@@ -81,7 +81,11 @@ runs.forEach((r, i) => {
   const wu = Object.entries(r.wunits).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ');
   console.log(`  Winter: random units at the end ${wu || 'none'}`);
   console.log(`  Insight left after each winter and spring purchase: ${held || 'none'}`);
-  console.log(`  Spring: workstations ${r.levels.ws}, data ${r.levels.data}${r.finished ? '' : ' (the spring never finished within three hours)'}`);
+  if (r.buys.length) {
+    const gaps = r.buys.slice(1).map((t, i) => t - r.buys[i]!).sort((a, b) => a - b), q = (f: number) => clock(gaps[Math.floor(f * (gaps.length - 1))] ?? 0);
+    console.log(`  Spring purchases: ${r.buys.length}; time between them: median ${q(0.5)}, 90% under ${q(0.9)}, longest ${q(1)}; Insight at the end ${C.K.PROOF_X ? r.state.insight.toExponential(2) : ''}, citations ${C.citations(r.state).toExponential(2)} a second`);
+  }
+  console.log(`  Spring: workstations ${r.levels.ws}, data ${r.levels.data}, graduate students ${r.levels.gs}, postdocs ${r.levels.pd}${r.finished ? '' : ' (the spring never finished within three hours)'}`);
 });
 
 if (opt.snap) {

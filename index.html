@@ -82,7 +82,11 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .bar.test{background:var(--scr);box-shadow:inset 0 0 0 1.5px var(--line)}
 .bar.test i{background:transparent;box-shadow:inset 0 0 0 2.5px var(--ink)}
 .bar.test em{display:block;background:var(--ink)}
-#testw[hidden],.unit[hidden],.step[hidden]{display:none}
+#testw[hidden],.unit[hidden],.step[hidden],.lrhint[hidden]{display:none}
+.lrhint{display:grid;gap:4px}
+.lrhint small{color:var(--mute);font-size:13px}
+.bar.band{height:8px;margin:0 8px;background:repeating-linear-gradient(135deg,var(--line) 0 4px,transparent 4px 8px)}
+.bar.band i{background:var(--yel);border-radius:4px}
 .step{display:inline-flex;align-items:center;gap:6px}
 .step .chip{min-width:44px;padding:8px 0;font-weight:800}
 .step b{min-width:1.6em;text-align:center;font-size:18px}
@@ -105,6 +109,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <div class="dial" id="dial" hidden>
     <label for="eta"><span>Learning rate</span><b class="num" id="etav">0.03</b></label>
     <input type="range" id="eta" min="-3.5" max="0.48" step="0.02" value="-1.52" aria-describedby="errlab">
+    <div class="lrhint" id="lrhint" hidden><div class="bar band"><i id="lrband"></i></div><small id="lrhtxt"></small></div>
     <div class="errw"><canvas id="errcv" aria-label="The rule's squared error over the last 30 seconds"></canvas><small id="errlab">Squared error, last 30 s · too high and it swings, too low and it crawls</small></div>
   </div>
 </section>

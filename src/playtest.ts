@@ -6,9 +6,10 @@
    The winter stages follow the bot's purchase order: it spends Insight as soon as it can, so each
    stage holds none, except the last, which holds exactly the price of backpropagation so you can
    buy it and watch. The spring stages start just after buying each problem, with XOR learned and
-   the earlier problems proved the way the bot proves them, and the bot's workstations and data. */
+   the earlier problems proved the way the bot proves them, and the bot's workstations, data,
+   graduate students and research. */
 import * as C from './core.ts';
-import type { DatasetId, ProblemUpgradeId, SpringId, State } from './core.ts';
+import type { DatasetId, LevelId, OnceId, ProblemUpgradeId, SpringId, State } from './core.ts';
 
 export const ORDER = ['and', 'or', 'nand', 'cloud', 'gap', 'drift', 'hebb', 'ptron', 'noisy', 'rival', 'promise', 'demo', 'after', 'winter', 'island', 'ell', 'backprop', 'spring', 'rings', 'moons', 'spiral', 'checker'] as const;
 export type Stage = (typeof ORDER)[number];
@@ -73,19 +74,25 @@ export function jumpState(st: Stage, from: Carried): State {
     // backprop bought, and XOR learned on screen
     C.buy(k, 'r_rumel');
     const n = C.net(k)!;
-    while (C.accuracy(k) < C.K.LEARNED && n.epochs < 5000) C.trainEpoch(n, C.trainSet(k, 'xor'), k.lr);
+    while (C.accuracy(k) < C.K.LEARNED && n.epochs < 5000) C.trainEpoch(n, C.trainSet(k, 'xor'), C.lrOf(n));
     k.thawed = true;
     k.insight = 0;
   }
-  /** each spring stage: the problems proved before it (units, as the bot proves them), and levels */
-  const SPRUNG: [Exclude<SpringId, 'xor'>, number, number, number][] = [['rings', 2, 0, 0], ['moons', 4, 2, 0], ['spiral', 3, 3, 1], ['checker', 12, 4, 2]];
-  SPRUNG.forEach(([d, units, ws, data], i) => {
+  /** each spring stage: the problems proved before it (units, as the bot proves them), levels, and
+      the research the bot has bought by then */
+  const SPRUNG: [Exclude<SpringId, 'xor'>, number, Partial<Record<LevelId, number>>, OnceId[]][] = [
+    ['rings', 2, { ws: 1, data: 0, gs: 29, pd: 0 }, []],
+    ['moons', 4, { ws: 8, data: 0, gs: 139, pd: 0 }, ['t_mom', 'c_nips', 't_stop']],
+    ['spiral', 3, { ws: 14, data: 1, gs: 245, pd: 129 }, ['t_obd', 'alumni', 'r_deep']],
+    ['checker', 12, { ws: 19, data: 2, gs: 315, pd: 200 }, ['t_batch', 'c_jnl']],
+  ];
+  SPRUNG.forEach(([d, units, lv, has], i) => {
     if (!at(d)) return;
     const prev = C.SPRING_LADDER[i]!;
     k.proved[prev] = units;
     k.has[`p_${d}`] = true;
-    if (d === 'spiral') k.has.r_deep = true;
-    Object.assign(k.lv, { ws, data });
+    for (const id of has) k.has[id] = true;
+    Object.assign(k.lv, lv);
     k.ds = d;
   });
   return k;

@@ -10,7 +10,9 @@ machines and no money. Nobody can train a hidden layer, so you buy units wired a
 output learns to weigh them, for Insight; the research that improves them ends with
 backpropagation learning XOR on screen; then Act 2's first chapter, the spring of 1986–1990: you
 design networks (units, a second layer, the learning rate, more data), backprop trains them, and
-each one is proved on held-out test points for Insight.
+each one is proved on held-out test points for Insight. Research adds momentum, early stopping,
+pruning and online updates, and graduate students sweep the learning rate and rule out the rates
+that look wrong.
 
 ## Play
 
