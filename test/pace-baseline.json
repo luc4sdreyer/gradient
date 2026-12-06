@@ -1,32 +1,47 @@
 {
   "milestones": {
     "solve_and": 12,
-    "p_or": 30,
-    "solve_or": 44,
-    "p_nand": 75,
-    "solve_nand": 94,
-    "p_cloud": 136,
-    "solve_cloud": 161,
-    "p_gap": 225,
-    "solve_gap": 259,
-    "p_drift": 325,
-    "solve_drift": 347,
-    "hebb": 504,
-    "ptron": 618,
-    "noisy": 853,
-    "xor": 1093,
-    "wall": 1133,
-    "reset": 1313
+    "p_or": 238,
+    "solve_or": 252,
+    "p_nand": 527,
+    "solve_nand": 545,
+    "p_cloud": 813,
+    "solve_cloud": 838,
+    "p_gap": 1056,
+    "solve_gap": 1091,
+    "p_drift": 1315,
+    "solve_drift": 1333,
+    "hebb": 1578,
+    "ptron": 1803,
+    "noisy": 2141,
+    "xor": 2381,
+    "wall": 2421,
+    "enter": 2436,
+    "solve_xor": 2487,
+    "p_island": 2510,
+    "solve_island": 2565,
+    "r_linn": 2589,
+    "p_ell": 2644,
+    "solve_ell": 2702,
+    "r_werbos": 2752,
+    "r_rumel": 2902,
+    "thaw": 2911
   },
   "probes": {
-    "cloud": 19,
-    "gap": 29,
-    "drift": 21
+    "cloud": 21,
+    "gap": 28,
+    "drift": 16
   },
   "levels": {
-    "cell": 59,
-    "gain": 7,
-    "patch": 3
+    "cell": 60,
+    "gain": 4,
+    "patch": 1
   },
-  "insightGain": 7
+  "insightAt": {
+    "p_island": 1,
+    "r_linn": 0,
+    "p_ell": 1,
+    "r_werbos": 2,
+    "r_rumel": 0
+  }
 }

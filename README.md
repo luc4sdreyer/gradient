@@ -5,7 +5,8 @@ with you as its learning rule, and ends at a singularity, by which point the thi
 improving has replaced you. Working title.
 
 The playable prototype covers Acts 0 and 1, from the McCulloch–Pitts unit to the perceptron and
-the Navy demonstration that brings on the AI Winter.
+the Navy demonstration, then the AI Winter: no machines and no money, hidden layers wired by
+hand for Insight, and the research that ends with backpropagation learning XOR on screen.
 
 ## Play
 
@@ -41,14 +42,14 @@ Run `pnpm exec playwright install chromium` once before the browser checks.
 ### Tuning with the pacing bot
 
 The bot plays the real rules from `src/core.ts` at 3 clicks a second, sees only revealed labels,
-probes near its line and buys greedily. It learns faster than a person, so its times are a
+probes near its line and buys greedily. In the winter it takes 45 seconds to work out each
+wiring, then applies a known one; it stops when backprop has learned XOR. It learns faster than a person, so its times are a
 lower bound. Everything is seeded, so a run is fully deterministic, and
 `test/pace-baseline.json` pins its milestone times.
 
 ```sh
 pnpm pace --set "C.UP.find(u=>u.id==='hebb').base=8e4"   # try a change without editing the page
 pnpm pace --set "C.K.LOSS=2" --set "C.K.PROBE=3"          # several at once
-pnpm pace --runs 2                                       # also a second run after the winter reset
 ```
 
 When a change is final, put the values in `src/core.ts`, then:

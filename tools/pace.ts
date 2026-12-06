@@ -4,7 +4,6 @@
 //   pnpm pace                                  report run 1
 //   pnpm pace --set "C.K.LOSS=2"               try a change (JS run with the core as C; repeatable)
 //   pnpm pace --snap                           also print Jump to presets for src/playtest.ts
-//   pnpm pace --runs 2                         also play a second run after the winter reset
 //   pnpm pace --json                           machine-readable summary
 //   pnpm pace --write-baseline                 accept the current pacing as the new baseline
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,7 +18,6 @@ const { values: opt } = parseArgs({
   options: {
     set: { type: 'string', multiple: true, default: [] },
     snap: { type: 'boolean', default: false },
-    runs: { type: 'string', default: '1' },
     json: { type: 'boolean', default: false },
     'write-baseline': { type: 'boolean', default: false },
   },
@@ -38,17 +36,7 @@ try {
   baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
 } catch {}
 
-const runs: BotRun[] = [];
-let s = C.fresh();
-for (let i = 0; i < Number(opt.runs); i++) {
-  if (i > 0) {
-    if (!s.winter) break;
-    s = C.winter(s)!;
-  }
-  const r = runBot(C, s);
-  runs.push(r);
-  s = r.state;
-}
+const runs: BotRun[] = [runBot(C, C.fresh())];
 
 if (opt['write-baseline']) {
   writeFileSync(BASELINE, JSON.stringify(summary(runs[0]!), null, 2) + '\n');
@@ -69,7 +57,7 @@ const delta = (k: string, t: number): string => {
 
 runs.forEach((r, i) => {
   const first = i === 0;
-  console.log(`\nRun ${i + 1}${first ? '' : ' (after the winter reset, holding Insight)'}`);
+  console.log(`\nRun ${i + 1}`);
   console.log(`  ${'Milestone'.padEnd(28)}${'Time'.padStart(6)}  ${first && baseline ? 'vs baseline' : ''}`);
   for (const [k, t] of Object.entries(r.marks)) {
     console.log(`  ${milestoneName(k).padEnd(28)}${clock(t).padStart(6)}  ${first && baseline ? delta(k, t) : ''}`);
@@ -81,17 +69,18 @@ runs.forEach((r, i) => {
   }
   const probes = Object.entries(r.probes).map(([k, n]) => `${C.DS[k as DatasetId].name} ${n}`).join(', ') || 'none';
   console.log(`  Probes: ${probes}`);
-  console.log(`  End: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; ` +
-    `earned ${r.life.toExponential(2)}; Insight +${r.insightGain}${r.winter ? '' : ' (no winter within the hour)'}`);
+  const held = Object.entries(r.insightAt).map(([k, n]) => `${milestoneName(k)} ${Math.round(n)}`).join(', ');
+  console.log(`  Lab: ${r.levels.cell} photocells, ${r.levels.gain} amplifiers, ${r.levels.patch} patch panels; earned ${r.life.toExponential(2)}`);
+  console.log(`  Insight left after each winter purchase: ${held || 'none'}${r.thawed ? '' : ' (backprop never learned XOR within the hour)'}`);
 });
 
 if (opt.snap) {
-  // Jump to presets: photocell, amplifier and patch panel levels the bot had at each stage
+  // Jump to presets: lab levels at each stage
   const r = runs[0]!, lv = (o: BotRun['levels']) => `[${o.cell},${o.gain},${o.patch}]`;
   const at = {
     or: r.snap.p_or, nand: r.snap.p_nand, cloud: r.snap.p_cloud, gap: r.snap.p_gap, drift: r.snap.p_drift,
-    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, demo: r.snap.xor, winter: r.levels,
+    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, demo: r.snap.xor, after: r.levels,
   };
   const body = Object.entries(at).filter(([, v]) => v).map(([k, v]) => `${k}:${lv(v!)}`).join(',');
-  console.log(`\nJump to presets for src/playtest.ts:\nexport const SNAP={${body}};`);
+  console.log(`\nJump to presets for src/playtest.ts:\nexport const SNAP: Partial<Record<Stage, Levels>> = {${body}};`);
 }

@@ -35,7 +35,7 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 <header class="top">
   <h1>Gradient</h1>
   <p class="era" id="era">Act 0 · Threshold logic, 1943</p>
-  <p id="runl">Run 1 · prototype of Acts 0–1</p>
+  <p id="runl">Prototype of Acts 0–1 and the winter</p>
 </header>
 
 <style>
@@ -76,16 +76,16 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 <section class="stage" aria-label="Neuron input field">
   <div class="bezel">
     <div class="plate"><span>Input field · 2 photocells</span><span id="dsname">Separable</span></div>
-    <div class="fig" id="fig"><canvas id="cv" aria-label="Scatter plot of samples and the neuron's decision line"></canvas><p class="warn" id="warn" hidden>Below break-even (60%): every sample now costs signal.</p>
+    <div class="fig" id="fig"><canvas id="cv" aria-label="Scatter plot of samples and the neuron's decision line"></canvas><p class="warn" id="warn" hidden></p>
 </div>
   </div>
-  <p class="hint" id="hint"><span id="you">You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind. </span><span id="brief"></span> <b id="goal"></b></p>
+  <p class="hint" id="hint"><span id="you"></span> <span id="brief"></span> <b id="goal"></b></p>
   <div class="ctl">
     <button class="fire" id="fire">Fire<small>one sample</small></button>
     <div><div class="mlab"><span id="acclab">Accuracy on this dataset</span><b class="num" id="acc">0%</b></div><div class="bar"><i id="accbar"></i><em id="cap"></em></div>
       <div id="stkw"><div class="mlab stk"><span>Your streak</span><b class="num" id="stk">0 / 10</b></div><div class="bar thin"><i id="stkbar"></i></div></div></div>
   </div>
-  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="dss" class="tools"></span></div>
+  <div class="tools"><button class="chip" id="flip">Flip sides</button><button class="chip" id="reset">Reset line</button><span id="combs" class="tools combs" hidden><span>Output</span><button class="chip" data-c="and" aria-pressed="true">AND</button><button class="chip" data-c="or" aria-pressed="false">OR</button></span><span id="dss" class="tools"></span></div>
 </section>
 
 <style>
@@ -126,14 +126,13 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <path d="M224 60h40" stroke="var(--ink)" stroke-width="2"/><path d="M266 72h10v-24h10" fill="none" stroke="var(--ink)" stroke-width="2"/>
     <circle id="lamp" cx="322" cy="60" r="20" fill="var(--line)" stroke="var(--ink)" stroke-width="2"/><text x="322" y="104" text-anchor="middle" class="m">output</text>
   </svg>
-  <div class="sig"><span>Signal</span><b class="num" id="sig">0</b><small id="rate">0 per second</small></div>
+  <div class="sig"><span id="siglab">Signal</span><b class="num" id="sig">0</b><small id="rate">0 per second</small></div>
   <h2>Upgrades</h2>
   <div class="ups" id="ups"></div>
   <div class="ins" id="ins" hidden>
-    <h2>Insight</h2>
-    <p id="insl"></p>
-    <button class="wint" id="winter" disabled>AI Winter</button>
-    <div class="ups" id="perks"></div>
+    <h2>Act 1 is over</h2>
+    <p>The money is gone. Look around the lab for as long as you like; the winter waits.</p>
+    <button class="wint" id="winter">Enter the AI Winter</button>
   </div>
   <h2>Lab log</h2>
   <ol class="log" id="log"></ol>
@@ -148,23 +147,30 @@ button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .card{max-width:520px;background:var(--panel);border:2px solid var(--ink);border-radius:14px;padding:22px;display:grid;gap:12px}
 .card h2{font-size:30px;font-weight:800}
 .card p{margin:0}
+.card #endbody{display:grid;gap:12px}
+.cardbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cardbtns .wint{padding:0 20px}
+.combs span{align-self:center;color:var(--mute);font-size:14px}
+/* the winter: the lab goes cold */
+[data-phase=winter] .fig{filter:saturate(.55)}
+[data-phase=winter] .bezel{background:color-mix(in srgb,var(--ink) 80%,var(--blue))}
 </style>
 <footer class="pt">
   <span>Playtest speed</span>
   <button class="chip" data-sp="1" aria-pressed="true">1×</button><button class="chip" data-sp="5" aria-pressed="false">5×</button><button class="chip" data-sp="20" aria-pressed="false">20×</button>
   <label class="jump">Jump to <select id="jump"><option value="">choose a stage</option>
     <option value="and">AND</option><option value="or">OR</option><option value="nand">NAND</option><option value="cloud">Cloud</option><option value="gap">Narrow gap</option><option value="drift">Drift</option>
-    <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="demo">Navy demonstration</option><option value="winter">After the demonstration</option></select></label>
-  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addins">+5 Insight</button>
+    <option value="hebb">Hebbian rule</option><option value="ptron">Perceptron (Act 1)</option><option value="noisy">Noisy blobs</option><option value="demo">Navy demonstration</option><option value="after">After the demonstration</option>
+    <option value="winter">The winter: XOR by hand</option><option value="island">Island</option><option value="ell">L</option><option value="backprop">Ready for backprop</option></select></label>
+  <button class="chip" id="addsig">Signal ×10</button><button class="chip" id="addins">Insight +100</button>
   <button class="chip" id="wipe">Wipe save</button>
   <span id="saved"></span>
 </footer>
-<div class="end" id="end" hidden><div class="card">
-  <h2>The hidden layer</h2>
-  <p>A second layer of units lets the network bend its boundary, and XOR falls. But nobody yet knows how to train the hidden weights.</p>
-  <p>Act 2 starts here: backpropagation, 1986. You stop being the architect of each weight and become the architect of the network. That act isn't in this prototype.</p>
+<div class="end" id="end" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="endh">
+  <h2 id="endh"></h2>
+  <div id="endbody"></div>
   <p id="endstats" class="num"></p>
-  <button class="wint" id="endok">Keep playing</button>
+  <div class="cardbtns"><button class="wint" id="endok"></button><button class="chip" id="endalt" hidden></button></div>
 </div></div>
 
 <script type="module" src="src/main.ts"></script>

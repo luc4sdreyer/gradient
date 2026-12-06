@@ -1,7 +1,14 @@
 /* Gradient game core: every rule of the game, with no DOM access.
    Imported by the page (src/main.ts) and by Node (tools/, test/), so the pacing bot and
    the unit tests run exactly the rules the player plays. Keep it pure: no window, document,
-   timers or Date.now here. */
+   timers or Date.now here.
+
+   The game runs in phases, Paperclips-style: nothing resets, each phase changes the rules.
+   - lab: Acts 0 and 1. You are the learning rule, then Hebb and the perceptron take over.
+     Ends with the Navy demonstration, which drains signal and closes Act 1.
+   - winter: 1969–1986. The machines are gone. You wire hidden layers by hand, and correct
+     samples earn Insight, which buys the research that leads to backpropagation.
+   - spring: 1986. Backprop trains the hidden layer itself. Act 2 starts here. */
 
 // ---------------------------------------------------------------------------------------------
 // Types
@@ -13,16 +20,22 @@ export type Weights = [number, number, number];
 export type Vec2 = [number, number];
 export interface Point { x: number; y: number; t: Label }
 
+export type Phase = 'lab' | 'winter' | 'spring';
 export type LadderId = 'and' | 'or' | 'nand' | 'cloud' | 'gap' | 'drift';
-export type DatasetId = LadderId | 'noisy' | 'xor';
+/** the problems of the winter, solved with hand-wired hidden layers */
+export type WinterId = 'xor' | 'island' | 'ell';
+export type DatasetId = LadderId | 'noisy' | WinterId;
 export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
+export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
+export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel';
 export type LevelId = 'cell' | 'gain' | 'patch';
-export type OnceId = ProblemUpgradeId | 'hebb' | 'ptron' | 'noisy' | 'xor';
+export type OnceId = ProblemUpgradeId | WinterProblemId | ResearchId | 'hebb' | 'ptron' | 'noisy' | 'xor';
 export type UpgradeId = LevelId | OnceId;
-export type PerkId = 'phebb' | 'pcells' | 'pptron' | 'hidden';
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron */
 export type Rule = 0 | 1 | 2;
-export type TickEvent = 'solved' | 'beat1' | 'beat2' | 'beat3' | 'wall';
+/** how a hand-wired output unit combines its hidden units: red where all of them say red, or any */
+export type Combiner = 'and' | 'or';
+export type TickEvent = 'solved' | 'beat1' | 'beat2' | 'beat3' | 'wall' | 'thaw';
 
 export interface Dataset {
   name: string;
@@ -35,10 +48,27 @@ export interface Dataset {
   brief: string;
 }
 
+/** how each winter problem plays */
+export interface WinterProblem {
+  /** Insight per correct sample, before multipliers */
+  val: number;
+  /** correct samples in a row that prove it solved */
+  need: number;
+  /** hidden units (lines) you wire by hand */
+  units: number;
+  /** hidden units backprop gets: more than a clever hand-wiring needs */
+  bpUnits: number;
+  brief: string;
+}
+
 interface UpgradeBase {
   name: string;
   desc: string;
   base: number;
+  /** the phase in which it is for sale */
+  phase: Phase;
+  /** what it costs: signal in the lab, Insight in the winter */
+  cur: 'signal' | 'insight';
   req?: (s: State) => boolean;
 }
 /** bought many times; price grows by `rate` each level */
@@ -46,14 +76,6 @@ export interface RepeatUpgrade extends UpgradeBase { id: LevelId; rate: number; 
 /** bought once; `ds` switches to that dataset */
 export interface OnceUpgrade extends UpgradeBase { id: OnceId; once: true; ds?: DatasetId }
 export type Upgrade = RepeatUpgrade | OnceUpgrade;
-
-export interface Perk {
-  id: PerkId;
-  name: string;
-  desc: string;
-  cost: number;
-  req?: (s: State) => boolean;
-}
 
 /** the Navy demonstration while it plays */
 export interface Scene {
@@ -65,33 +87,56 @@ export interface Scene {
   beat: number;
 }
 
+/** A network with one hidden layer. Each hidden unit is a line, in the same form as Act 0's.
+    In the winter the units are threshold units and the output is wired by hand (`comb`);
+    in the spring they are smooth (tanh, sigmoid output) and backprop trains `h` and `o`. */
+export interface Net {
+  h: Weights[];
+  /** output weights, one per hidden unit, then the bias (trained nets only) */
+  o: number[];
+  comb: Combiner;
+  trained: boolean;
+  /** training epochs run so far, and fractional epochs carried to the next tick */
+  epochs: number;
+  carry: number;
+}
+
 export interface State {
-  v: 5;
+  v: 6;
+  phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
   signal: number;
-  /** net signal earned this run: Insight is computed from it */
+  /** net signal earned this run */
   life: number;
-  /** gross signal earned across all runs */
+  /** gross signal earned */
   total: number;
+  /** the winter's currency: earned by your own correct samples on hand-wired networks */
   insight: number;
-  perk: Partial<Record<PerkId, boolean>>;
   run: number;
   lv: Record<LevelId, number>;
   has: Partial<Record<OnceId, boolean>>;
   solved: Partial<Record<DatasetId, boolean>>;
   streak: number;
+  /** the single unit's line, in the lab */
   w: Weights;
+  /** the networks of the winter and spring, one per problem */
+  nets: Partial<Record<WinterId, Net>>;
   ds: DatasetId;
   scene: Scene | null;
-  winter: boolean;
+  /** the Navy demonstration is over: Act 1 is complete */
+  wall: boolean;
+  /** backprop has solved XOR */
+  thawed: boolean;
   /** game time, seconds */
   t: number;
+  /** game time when Act 1 ended and when the winter began */
+  wallAt: number | null;
+  winterAt: number | null;
   /** fractional photocell samples carried to the next tick */
   carry: number;
   /** index of the last sample fired */
   last: number;
-  ended: boolean;
   log: string[];
   /** wall-clock ms of the last save (set by the page) */
   saved?: number;
@@ -121,8 +166,17 @@ export const DS: Record<DatasetId, Dataset> = {
   drift: { name: 'Drift', val: 3.5, need: 25, hidden: true, brief: 'The true boundary keeps turning, so what you learn goes stale: revealed labels fade after 15 s. Keep sampling and keep the line on it.' },
   noisy: { name: 'Noisy blobs', val: 12, brief: 'Overlapping clusters. No line gets them all, so the perceptron never settles.' },
   xor: { name: 'XOR', val: 40, brief: 'Matching corners are red, opposite corners blue. No straight line can beat 75%.' },
+  island: { name: 'Island', val: 0, brief: '' },
+  ell: { name: 'L', val: 0, brief: '' },
 };
 export const LADDER: readonly DatasetId[] = ['and', 'or', 'nand', 'cloud', 'gap', 'drift'];
+export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell'];
+export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
+export const WINTER: Record<WinterId, WinterProblem> = {
+  xor: { val: 1, need: 20, units: 2, bpUnits: 2, brief: 'XOR again. One line tops out at 75%, but two lines and an output unit can do it: find the band.' },
+  island: { val: 1.5, need: 30, units: 3, bpUnits: 4, brief: 'A red island in a blue sea. Fence it in: three lines, and red only where every line says red.' },
+  ell: { val: 2, need: 40, units: 2, bpUnits: 2, brief: 'An L of red around a blue corner. This time red is wherever any line says red.' },
+};
 const DATASET_IDS = Object.keys(DS) as DatasetId[];
 
 function corners(r: () => number, lab: (sx: number, sy: number) => Label): Point[] {
@@ -134,7 +188,12 @@ function corners(r: () => number, lab: (sx: number, sy: number) => Label): Point
   return P;
 }
 
-const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, xor: 37 };
+const SEEDS: Record<DatasetId, number> = { and: 5, or: 7, nand: 5, cloud: 11, gap: 17, drift: 29, noisy: 23, xor: 37, island: 41, ell: 43 };
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/** the island: a triangle with inradius ISLAND.r around ISLAND.c; the L: two half-planes joined */
+export const ISLAND = { c: [0.05, -0.05] as Vec2, r: 0.42, normals: [90, 210, 330].map(a => [Math.cos(rad(a)), Math.sin(rad(a))] as Vec2) };
+export const ELL = { lines: [[Math.cos(rad(80)), Math.sin(rad(80)), -0.3], [Math.cos(rad(-10)), Math.sin(rad(-10)), -0.25]] as Weights[] };
 
 function makeData(id: DatasetId): Point[] {
   const r = rng(SEEDS[id]), P: Point[] = [];
@@ -160,6 +219,15 @@ function makeData(id: DatasetId): Point[] {
       x = sx * 0.5 + gauss(r) * 0.17;
       y = sy * 0.5 + gauss(r) * 0.17;
       t = sx * sy > 0 ? 1 : -1;
+    } else if (id === 'island') {
+      const cx = x - ISLAND.c[0], cy = y - ISLAND.c[1];
+      const m = ISLAND.r - Math.max(...ISLAND.normals.map(n => n[0] * cx + n[1] * cy));
+      if (Math.abs(m) < 0.06) continue;
+      t = m > 0 ? 1 : -1;
+    } else if (id === 'ell') {
+      const m = Math.max(...ELL.lines.map(w => w[0] * x + w[1] * y + w[2]));
+      if (Math.abs(m) < 0.06) continue;
+      t = m > 0 ? 1 : -1;
     }
     if (Math.abs(x) > 0.97 || Math.abs(y) > 0.97) continue;
     P.push({ x, y, t });
@@ -201,27 +269,32 @@ export function sync(s: State): void {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Upgrades, perks and constants
+// Upgrades and constants
 
 const prob = (k: Exclude<LadderId, 'and'>, base: number, prev: LadderId): OnceUpgrade => ({
   id: `p_${k}`, ds: k, name: 'Problem: ' + DS[k].name, desc: `A new dataset that pays ×${DS[k].val}.`, base, once: true,
-  req: s => !!s.solved[prev],
+  phase: 'lab', cur: 'signal', req: s => !!s.solved[prev],
 });
+const lab = { phase: 'lab', cur: 'signal' } as const;
+const cold = { phase: 'winter', cur: 'insight' } as const;
+/* Act 0 prices are set so each problem takes a new player about 5 minutes (the bot, about 4):
+   the first photocell costs about 300 Fires on AND and barely helps, so the opening is clicking
+   and learning the controls, and each next problem must be earned rather than bought at once. */
 export const UP: Upgrade[] = [
-  { id: 'cell', name: 'Photocell', desc: 'Fires one sample per second.', base: 12, rate: 1.2 },
-  { id: 'gain', name: 'Amplifier', desc: '×1.25 signal per sample, gains and losses alike.', base: 60, rate: 4 },
-  prob('or', 100, 'and'), prob('nand', 500, 'or'), prob('cloud', 2000, 'nand'), prob('gap', 7000, 'cloud'), prob('drift', 2e4, 'gap'),
-  { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 5e4, once: true, req: s => !!s.solved.drift },
-  { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 6e4, once: true, req: s => !!s.has.hebb },
-  { id: 'patch', name: 'Patch panel', desc: 'Photocells fire ×1.6 faster.', base: 3e4, rate: 4, req: s => !!s.has.ptron },
-  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 1.2e5, once: true, req: s => !!s.has.ptron },
-  { id: 'xor', name: 'The Navy demonstration', desc: 'Free. Rosenblatt has promised the Navy his machine can learn XOR. A scene: you can only watch.', ds: 'xor', base: 0, once: true, req: s => !!s.has.noisy },
-];
-export const PERK: Perk[] = [
-  { id: 'phebb', name: 'Hebb remembered', desc: 'Start each run with the Hebbian rule.', cost: 1 },
-  { id: 'pcells', name: 'Spare photocells', desc: 'Start each run with 25 photocells.', cost: 2 },
-  { id: 'pptron', name: 'Rosenblatt remembered', desc: 'Start each run with the perceptron rule.', cost: 3, req: s => !!s.perk.phebb },
-  { id: 'hidden', name: 'Hidden layer', desc: 'A second layer of units. Solves XOR.', cost: 15 },
+  { id: 'cell', name: 'Photocell', desc: 'Fires one sample per second.', base: 300, rate: 1.1, ...lab },
+  { id: 'gain', name: 'Amplifier', desc: '×1.25 signal per sample, gains and losses alike.', base: 1000, rate: 4, ...lab },
+  prob('or', 900, 'and'), prob('nand', 1600, 'or'), prob('cloud', 4000, 'nand'), prob('gap', 1e4, 'cloud'), prob('drift', 2.2e4, 'gap'),
+  { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 4e4, once: true, ...lab, req: s => !!s.solved.drift },
+  { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 5e4, once: true, ...lab, req: s => !!s.has.hebb },
+  { id: 'patch', name: 'Patch panel', desc: 'Photocells fire ×1.6 faster.', base: 3e4, rate: 4, ...lab, req: s => !!s.has.ptron },
+  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 8e4, once: true, ...lab, req: s => !!s.has.ptron },
+  { id: 'xor', name: 'The Navy demonstration', desc: 'Free. Rosenblatt has promised the Navy his machine can learn XOR. A scene: you can only watch.', ds: 'xor', base: 0, once: true, ...lab, req: s => !!s.has.noisy },
+  // the winter: problems and the research chain to backpropagation, paid in Insight
+  { id: 'p_island', name: 'Problem: Island', desc: `Three units, one closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'p_ell', name: 'Problem: L', desc: `Two units joined the other way. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
+  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train a network’s hidden units.', base: 520, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and the hidden layer trains itself. Ends the winter.', base: 1200, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
 ];
 
 export const K = {
@@ -231,11 +304,7 @@ export const K = {
   PROBE: 4,
   /** the Navy demonstration lasts this many seconds */
   SCENE: 40,
-  /** Insight = floor(√(net earnings ÷ INS_DIV)) */
-  INS_DIV: 7e4,
-  /** each unspent Insight adds this much signal */
-  INS_BONUS: 0.1,
-  /** signal multiplier per solved problem */
+  /** signal (lab) or Insight (winter) multiplier per solved problem */
   PROOF: 1.1,
   /** a mistake costs this many times a correct answer */
   LOSS: 1.5,
@@ -245,6 +314,10 @@ export const K = {
   GAIN: 1.25,
   /** patch panel photocell speed-up per level */
   PATCH: 1.6,
+  /** backprop: learning rate, epochs per second of game time, and the accuracy that counts as learned */
+  LR: 1,
+  EPOCHS: 20,
+  LEARNED: 0.97,
   /** break-even accuracy, from LOSS */
   EVEN: 0,
 };
@@ -254,42 +327,96 @@ K.EVEN = K.LOSS / (1 + K.LOSS);
 // State
 
 export const fresh = (): State => ({
-  v: 5, seen: {}, signal: 0, life: 0, total: 0, insight: 0, perk: {}, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
-  streak: 0, w: [1, 0.3, 0], ds: 'and', scene: null, winter: false, t: 0, carry: 0, last: 0, ended: false, log: [],
+  v: 6, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0 }, has: {}, solved: {},
+  streak: 0, w: [1, 0.3, 0], nets: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
+  carry: 0, last: 0, log: [],
 });
-/** a new run that keeps lifetime totals, Insight, perks and solved problems */
-export function startRun(s: State): State {
-  const k = fresh();
-  Object.assign(k, { total: s.total, insight: s.insight, perk: s.perk, run: s.run + 1, ended: s.ended, solved: s.solved });
-  if (k.perk.phebb) k.has.hebb = true;
-  if (k.perk.pptron) k.has.ptron = true;
-  if (k.perk.pcells) k.lv.cell = 25;
-  return k;
-}
 
 export const rule = (s: State): Rule => (s.has.ptron ? 2 : s.has.hebb ? 1 : 0);
-export const act = (s: State): number => (s.has.ptron ? 1 : 0);
+export const act = (s: State): number => (s.phase !== 'lab' ? 2 : s.has.ptron ? 1 : 0);
 /** the datasets the player can choose */
-export const avail = (s: State): DatasetId[] =>
-  LADDER.filter(k => k === 'and' || s.has[`p_${k as Exclude<LadderId, 'and'>}`])
+export const avail = (s: State): DatasetId[] => {
+  if (s.phase !== 'lab') return WINTER_LADDER.filter(k => k === 'xor' || s.has[`p_${k as Exclude<WinterId, 'xor'>}`]);
+  return LADDER.filter(k => k === 'and' || s.has[`p_${k as Exclude<LadderId, 'and'>}`])
     .concat((['noisy', 'xor'] as const).filter(d => s.has[d]));
+};
 export const cost = (s: State, u: Upgrade): number => (u.once ? u.base : u.base * u.rate ** s.lv[u.id]);
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
-export const visible = (s: State, u: Upgrade): boolean => !owned(s, u) && (!u.req || u.req(s));
+export const visible = (s: State, u: Upgrade): boolean => u.phase === s.phase && !owned(s, u) && (!u.req || u.req(s));
 /** the line's answer for point p */
 export const out = (w: Weights, p: Point): Label => (w[0] * p.x + w[1] * p.y + w[2] >= 0 ? 1 : -1);
+
+// ---------------------------------------------------------------------------------------------
+// Networks: hand-wired in the winter, trained by backprop in the spring
+
+/** the lines a new hand-wired network starts with: level, stacked, red side up */
+export function wiredNet(units: number): Net {
+  const h = Array.from({ length: units }, (_, i): Weights => [0, 1, -((i - (units - 1) / 2) * 0.5)]);
+  return { h, o: [], comb: 'and', trained: false, epochs: 0, carry: 0 };
+}
+/** seeds for backprop's starting weights, chosen so each problem learns in a watchable few seconds */
+export const BP_SEEDS: Record<WinterId, number> = { xor: 3 * 7919, island: 7 * 7919, ell: 1 * 7919 };
+/** a network for backprop: small random weights, seeded */
+export function trainedNet(id: WinterId): Net {
+  const r = rng(BP_SEEDS[id]), g = () => r() * 2 - 1, H = WINTER[id].bpUnits;
+  const h = Array.from({ length: H }, (): Weights => [g(), g(), g() * 0.5]);
+  const o = [...Array.from({ length: H }, () => g()), 0];
+  return { h, o, comb: 'and', trained: true, epochs: 0, carry: 0 };
+}
+/** the trained network's output in (0, 1), with the hidden activations */
+function forward(n: Net, x: number, y: number): { a: number[]; y: number } {
+  const H = n.h.length, a = n.h.map(w => Math.tanh(w[0] * x + w[1] * y + w[2]));
+  let z = n.o[H]!;
+  for (let i = 0; i < H; i++) z += n.o[i]! * a[i]!;
+  return { a, y: 1 / (1 + Math.exp(-z)) };
+}
+/** the network's answer at (x, y) */
+export function netAt(n: Net, x: number, y: number): Label {
+  if (n.trained) return forward(n, x, y).y >= 0.5 ? 1 : -1;
+  const says = n.h.map(w => w[0] * x + w[1] * y + w[2] >= 0);
+  return (n.comb === 'and' ? says.every(Boolean) : says.some(Boolean)) ? 1 : -1;
+}
+/** one epoch of full-batch gradient descent on cross-entropy */
+export function trainEpoch(n: Net, D: readonly Point[]): void {
+  const H = n.h.length, gh = n.h.map(() => [0, 0, 0]), go = n.o.map(() => 0);
+  for (const p of D) {
+    const { a, y } = forward(n, p.x, p.y), dz = y - (p.t > 0 ? 1 : 0);
+    for (let i = 0; i < H; i++) {
+      go[i]! += dz * a[i]!;
+      const da = dz * n.o[i]! * (1 - a[i]! * a[i]!), g = gh[i]!;
+      g[0]! += da * p.x;
+      g[1]! += da * p.y;
+      g[2]! += da;
+    }
+    go[H]! += dz;
+  }
+  for (let i = 0; i < H; i++) for (let k = 0; k < 3; k++) n.h[i]![k]! -= (K.LR * gh[i]![k]!) / D.length;
+  for (let i = 0; i <= H; i++) n.o[i]! -= (K.LR * go[i]!) / D.length;
+  n.epochs++;
+}
+/** the current problem's network, created on first use */
+export function net(s: State): Net | null {
+  if (s.phase === 'lab' || !isWinterId(s.ds)) return null;
+  return (s.nets[s.ds] ??= s.phase === 'spring' ? trainedNet(s.ds) : wiredNet(WINTER[s.ds].units));
+}
+
+/** what the player's model says about point p: the line in the lab, the network after */
+export function predict(s: State, p: Point): Label {
+  const n = net(s);
+  return n ? netAt(n, p.x, p.y) : out(s.w, p);
+}
 
 export function accuracy(s: State): number {
   sync(s);
   const D = DATA[s.ds];
   let c = 0;
-  for (const p of D) if (out(s.w, p) === p.t) c++;
+  for (const p of D) if (predict(s, p) === p.t) c++;
   return c / D.length;
 }
 /** how close the line is to the widest margin: null on datasets without one; mult 1 with any mistake */
 export function margin(s: State): { ratio: number; mult: number } | null {
   const b = BEST[s.ds];
-  if (!b) return null;
+  if (!b || s.phase !== 'lab') return null;
   const n = Math.hypot(s.w[0], s.w[1]) || 1;
   let m = Infinity;
   for (const p of DATA[s.ds]) {
@@ -301,15 +428,18 @@ export function margin(s: State): { ratio: number; mult: number } | null {
   return { ratio, mult: 1 + K.MARGIN * ratio };
 }
 export const proofs = (s: State): number => LADDER.filter(k => s.solved[k]).length;
-/** signal per correct sample */
+export const winterProofs = (s: State): number => WINTER_LADDER.filter(k => s.solved[k]).length;
+/** signal per correct sample in the lab; Insight per correct sample in the winter */
 export const value = (s: State): number => {
+  if (s.phase !== 'lab') return isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) : 0;
   const g = margin(s);
-  return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * (1 + K.INS_BONUS * s.insight);
+  return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1);
 };
-/** photocell samples per second */
-export const rate = (s: State): number => s.lv.cell * K.PATCH ** s.lv.patch;
+/** photocell samples per second: the photocells stop when the lab closes */
+export const rate = (s: State): number => (s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : 0);
 
 export function learn(s: State, p: Point): void {
+  if (s.phase !== 'lab') return;
   const r = rule(s), w = s.w;
   if (r === 1) {
     const k = 0.012;
@@ -328,10 +458,11 @@ export function learn(s: State, p: Point): void {
 // Rules
 
 /* scoring: a correct answer earns the sample's value, a mistake costs 1.5 times as much, so 60% accuracy is break-even.
-   Every sample also extends or breaks the streak that proves a problem solved. */
+   Every sample also extends or breaks the streak that proves a problem solved. In the lab the
+   earnings are signal; in the winter they are Insight, and only your own Fire earns any. */
 
 /** hidden labels: while you are the learning rule on an unsolved problem, you only see labels of samples that were fired or probed */
-export const hiddenMode = (s: State): boolean => !!DS[s.ds].hidden && rule(s) === 0 && !s.solved[s.ds];
+export const hiddenMode = (s: State): boolean => s.phase === 'lab' && !!DS[s.ds].hidden && rule(s) === 0 && !s.solved[s.ds];
 export function reveal(s: State, i: number): void {
   (s.seen[s.ds] ??= {})[i] = s.t;
 }
@@ -366,9 +497,9 @@ export function revealed(s: State): { n: number; acc: number } {
 }
 
 /** Fires n samples (at most 400 simulated, the rest scaled). Photocells fire blind: only your own
-    Fire (manual) reveals a label or counts toward the streak. Returns the signal change before clamping. */
+    Fire (manual) reveals a label or counts toward the streak. Returns the change before clamping. */
 export function fire(s: State, n: number, rnd: () => number, manual = false): number {
-  if (n <= 0) return 0;
+  if (n <= 0 || s.phase === 'spring') return 0;
   sync(s);
   const D = DATA[s.ds], m = Math.min(n, 400), v = value(s), hid = manual && hiddenMode(s);
   let c = 0, idx = -1;
@@ -376,28 +507,37 @@ export function fire(s: State, n: number, rnd: () => number, manual = false): nu
     idx = Math.floor(rnd() * D.length);
     const p = D[idx]!;
     if (hid) reveal(s, idx);
-    const ok = out(s.w, p) === p.t;
+    const ok = predict(s, p) === p.t;
     if (ok) c++;
     if (manual) s.streak = ok ? s.streak + 1 : 0;
     learn(s, p);
   }
-  /* Insight counts the net change in signal from firing, so losses cancel lucky streaks and idling at zero earns nothing */
-  const g = (c - K.LOSS * (m - c)) * (n / m) * v, b = s.signal;
+  const g = (c - K.LOSS * (m - c)) * (n / m) * v;
+  s.last = idx;
+  if (s.phase === 'winter') {
+    s.insight = Math.max(0, s.insight + g);
+    return g;
+  }
+  /* life counts the net change in signal, so losses cancel lucky streaks and idling at zero earns nothing */
+  const b = s.signal;
   s.signal = Math.max(0, b + g);
   const d = s.signal - b;
   s.life += d;
   if (d > 0) s.total += d;
-  s.last = idx;
   return g;
 }
+/** the streak a problem needs in the current phase, or 0 if it can't be solved by streak */
+const need = (s: State): number =>
+  s.phase === 'lab' ? (isWinterId(s.ds) ? 0 : DS[s.ds].need ?? 0) : s.phase === 'winter' && isWinterId(s.ds) ? WINTER[s.ds].need : 0;
 /** marks the current problem solved once the streak is long enough */
 export function checkSolve(s: State): boolean {
-  const d = DS[s.ds];
-  if (!d.need || s.solved[s.ds] || s.streak < d.need) return false;
+  const n = need(s);
+  if (!n || s.solved[s.ds] || s.streak < n) return false;
   s.solved[s.ds] = true;
   s.streak = 0;
   return true;
 }
+export const streakNeed = need;
 /** switches dataset; re-choosing the current one keeps the streak */
 export function choose(s: State, ds: DatasetId): void {
   if (s.scene || ds === s.ds || !avail(s).includes(ds)) return;
@@ -408,28 +548,47 @@ export function buy(s: State, id: UpgradeId): boolean {
   const u = UP.find(x => x.id === id);
   if (s.scene || !u || !visible(s, u)) return false;
   const c = cost(s, u);
-  if (s.signal < c) return false;
-  s.signal -= c;
+  if (s[u.cur] < c) return false;
+  s[u.cur] -= c;
   if (u.once) {
     s.has[u.id] = true;
     if (u.ds) choose(s, u.ds);
     if (u.id === 'xor') s.scene = { t: 0, start: s.signal, beat: 0 };
+    if (u.id === 'r_rumel') thaw(s);
   } else s.lv[u.id]++;
   return true;
 }
-export function buyPerk(s: State, id: PerkId): boolean {
-  const p = PERK.find(x => x.id === id);
-  if (!p || s.perk[id] || (p.req && !p.req(s)) || s.insight < p.cost) return false;
-  s.insight -= p.cost;
-  s.perk[id] = true;
-  if (id === 'phebb') s.has.hebb = true;
-  if (id === 'pptron') s.has.ptron = true;
-  if (id === 'pcells') s.lv.cell = Math.max(s.lv.cell, 25);
+/** the hand-wired network's units, for the player to move */
+export function setUnit(s: State, i: number, w: Weights): void {
+  const n = net(s);
+  if (n && !n.trained && n.h[i]) n.h[i] = w;
+}
+export function setComb(s: State, comb: Combiner): void {
+  const n = net(s);
+  if (n && !n.trained) n.comb = comb;
+}
+
+/** Act 1 is over: the lab closes, signal is gone, and the winter begins on XOR */
+export function enterWinter(s: State): boolean {
+  if (!s.wall || s.phase !== 'lab') return false;
+  s.phase = 'winter';
+  s.winterAt = s.t;
+  s.signal = 0;
+  s.insight = 0;
+  s.streak = 0;
+  s.ds = 'xor';
+  s.nets = {};
   return true;
 }
-export const insightGain = (s: State): number => Math.floor(Math.sqrt(Math.max(0, s.life) / K.INS_DIV));
+/** backprop arrives: every network becomes a smooth one that trains itself from random weights */
+function thaw(s: State): void {
+  s.phase = 'spring';
+  s.streak = 0;
+  s.nets = {};
+  s.ds = 'xor'; // the payoff: XOR learned on the screen where it failed
+}
 
-/** advances game time by dt: photocells fire, problems may be solved, the demonstration plays */
+/** advances game time by dt: photocells fire, problems may be solved, the demonstration plays, networks train */
 export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
   const ev: TickEvent[] = [];
   s.t += dt;
@@ -450,20 +609,29 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
     if (sc.t >= K.SCENE) {
       s.signal = 0;
       s.scene = null;
-      s.winter = true;
+      s.wall = true;
+      s.wallAt = s.t;
       ev.push('wall');
+    }
+  }
+  /* the spring: backprop trains the current problem's network, a fixed number of epochs per second */
+  const nt = s.phase === 'spring' ? net(s) : null;
+  if (nt && accuracy(s) < 1) {
+    nt.carry += K.EPOCHS * dt;
+    const e = Math.floor(nt.carry);
+    nt.carry -= e;
+    const D = DATA[s.ds];
+    for (let i = 0; i < Math.min(e, 2000); i++) trainEpoch(nt, D);
+    if (!s.thawed && s.ds === 'xor' && accuracy(s) >= K.LEARNED) {
+      s.thawed = true;
+      ev.push('thaw');
     }
   }
   return ev;
 }
-/** the AI Winter: a new run with this run's Insight banked; null before the demonstration */
-export function winter(s: State): State | null {
-  if (!s.winter) return null;
-  return startRun({ ...s, insight: s.insight + insightGain(s) });
-}
-/** offline progress: photocells earn at current accuracy, nothing learns, nothing during the scene */
+/** offline progress: photocells earn at current accuracy, nothing learns, nothing during the scene or after the lab closes */
 export function offline(s: State, sec: number): number {
-  if (s.scene) return 0;
+  if (s.scene || s.phase !== 'lab') return 0;
   const a = accuracy(s), g = rate(s) * (a - K.LOSS * (1 - a)) * value(s) * sec;
   if (g <= 0) return 0;
   s.signal += g;

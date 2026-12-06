@@ -25,4 +25,4 @@ export { expect };
 export const state = (page: Page): Promise<State> => page.evaluate(() => JSON.parse(JSON.stringify(window.gradient.state)) as State);
 export const setState = (page: Page, patch: Partial<State>) => page.evaluate(p => { Object.assign(window.gradient.state, p); }, patch);
 export const jump = (page: Page, stage: string) => page.selectOption('#jump', stage);
-export const SAVE_KEY = 'gradient-proto-v5';
+export const SAVE_KEY = 'gradient-proto-v6';

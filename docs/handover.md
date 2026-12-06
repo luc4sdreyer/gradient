@@ -82,6 +82,7 @@ The prototype went through five rounds of playtest feedback in one day. Each cha
 | 4 | How does XOR lead to the winter? XOR should be free and a scene, signal draining as confidence collapses; after it, go back and build Insight; XOR must not lock again | XOR became "The Navy demonstration": free, a 40 s scene with the interface locked, signal falling to zero on a fixed schedule, story lines at 10, 20 and 30 s. Afterwards the winter is unlocked and every dataset is free to use | The old hidden 60 s timer paused when the player switched away, so a sensible player trying to stop the losses never reached the winter |
 | 5 | Problems before Hebb are still too easy; need playtest skips; the line controls are brittle; why does Insight grow while idling on XOR? | Hidden labels until a problem is solved; clicking a grey point probes its label for 4× the dataset's value; photocells fire blind; the streak counts only the player's own Fire; Drift's labels fade after 15 s; a Jump to menu; new line controls; Insight counts net signal change | Photocells were revealing labels and building streaks for free. Insight counted gross positive batches, so lucky XOR batches added to it while signal sat at zero |
 | 6 | Move the first prestige to 6–12 hours, like Paperclips | The Act 2 design and its 10-hour arc | Not yet applied to the prototype (see Known issues) |
+| 7 | The opening still runs too fast: a few Fires and a few photocells and you fly through the datasets. Railroad the order with prices: about 300 clicks before the first photocell, which then does almost nothing, and about 5 minutes per dataset for a new player | Photocell 300 (×1.1 each, was 12 and ×1.2), amplifier 1,000, problems 900 / 1,600 / 4,000 / 10,000 / 22,000, Hebb 40,000, perceptron 50,000, Noisy blobs 80,000. The bot takes 3.5 to 4.5 minutes per problem (was under 1), and a bot firing 10 times a second about 3 | Cheap photocells were compounding from the first minute, so automation outran the player's understanding of the line |
 
 ## Prototype technical state
 
@@ -105,20 +106,20 @@ The prototype is one 452-line HTML file of vanilla JavaScript with no dependenci
 | Problem | Pays | Streak to solve | Price | Labels |
 | --- | --- | --- | --- | --- |
 | AND | ×1 | 10 | start | Shown |
-| OR | ×1.3 | 20 | 100 | Hidden |
-| NAND | ×1.7 | 30 | 500 | Hidden |
-| Cloud | ×2.2 | 50 | 2,000 | Hidden |
-| Narrow gap | ×2.8 | 80 | 7,000 | Hidden |
-| Drift | ×3.5 | 25 | 20,000 | Hidden, fading after 15 s |
-| Noisy blobs | ×12 | none | 120,000 | Shown |
+| OR | ×1.3 | 20 | 900 | Hidden |
+| NAND | ×1.7 | 30 | 1,600 | Hidden |
+| Cloud | ×2.2 | 50 | 4,000 | Hidden |
+| Narrow gap | ×2.8 | 80 | 10,000 | Hidden |
+| Drift | ×3.5 | 25 | 22,000 | Hidden, fading after 15 s |
+| Noisy blobs | ×12 | none | 80,000 | Shown |
 | XOR (the Navy demonstration) | ×40 | none | free | Shown |
 
 | Upgrade | Base price | Price growth | Effect |
 | --- | --- | --- | --- |
-| Photocell | 12 | ×1.2 each | One blind sample per second |
-| Amplifier | 60 | ×4 each | ×1.25 signal per sample, gains and losses |
-| Hebbian rule | 50,000 | once; needs Drift solved | Decaying Hebbian update, rate 0.012 |
-| Perceptron rule | 60,000 | once; needs Hebb | Update on mistakes, rate 0.06; starts Act 1 |
+| Photocell | 300 | ×1.1 each | One blind sample per second |
+| Amplifier | 1,000 | ×4 each | ×1.25 signal per sample, gains and losses |
+| Hebbian rule | 40,000 | once; needs Drift solved | Decaying Hebbian update, rate 0.012 |
+| Perceptron rule | 50,000 | once; needs Hebb | Update on mistakes, rate 0.06; starts Act 1 |
 | Patch panel | 30,000 | ×4 each | Photocells ×1.6 faster |
 
 Constants in `K`: mistake cost 1.5 (break-even 60%), margin bonus up to ×1.4, ×1.1 per solved problem, probe price 4× the dataset's value, Drift labels fade after 15 s, scene length 40 s, Insight = floor(√(net earnings this run ÷ 70,000)), each unspent Insight +10% signal. Perks: Hebb remembered 1, Spare photocells (start with 25) 2, Rosenblatt remembered 3, Hidden layer 15.
@@ -134,14 +135,17 @@ All pacing was tuned with a bot that plays through the pure game core, and every
 | Milestone | Run 1 |
 | --- | --- |
 | AND solved | 0:12 |
-| Narrow gap solved | 4:19 |
-| Drift solved | 5:47 |
-| Hebbian rule | 8:24 |
-| Perceptron (Act 1) | 10:18 |
-| Noisy blobs | 14:13 |
-| Navy demonstration starts | 18:13 |
-| Winter unlocked | 18:53 |
-| Winter entered, after 3 min of farming | 21:53, about 7 Insight |
+| First photocell | 1:18 |
+| OR bought | 3:58 |
+| Narrow gap solved | 18:11 |
+| Drift solved | 22:13 |
+| Hebbian rule | 26:18 |
+| Perceptron (Act 1) | 30:03 |
+| Noisy blobs | 35:41 |
+| Navy demonstration starts | 39:41 |
+| Act 1 complete | 40:21 |
+
+These are round 7's numbers; `pnpm pace` prints the current ones, winter included.
 
 The bot fits a perfect max-margin line to whatever labels it has seen, so it learns faster than a person. Expect real players to take noticeably longer on the hidden-label problems.
 
@@ -169,7 +173,7 @@ The biggest issue is structural: the prototype still treats the AI Winter as a p
 
 - **The winter is a reset in the prototype.** In the new arc it is a phase change into Act 2: no reset, Insight becomes a research currency, and the perks (Hebb remembered and so on) move to the prestige after the ending.
 - **The Hidden layer end card closes the prototype.** In the new arc the hidden layer is the winter's payoff: XOR solved on screen at the start of Act 2.
-- **Acts 0 and 1 last about 20 minutes.** The arc budgets about 1 hour 45 for them.
+- **Acts 0 and 1 last about 40 minutes for the bot** (perhaps an hour for a new player). The arc budgets about 1 hour 45 for them; Act 1 (perceptron to demonstration) is still only about 10 minutes and needs content, not just prices.
 
 **Smaller issues:**
 

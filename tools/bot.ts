@@ -1,14 +1,16 @@
 // The learner bot: plays the game core the way an attentive player would, for pacing.
 // Ported step for step from the prototype's sim4.js, so its timings match the tuned numbers.
 //
-// It sees only revealed labels, fits a max-margin line to them made 30% imperfect, probes the
-// unknown point nearest its line when it can afford to, fires 3 times a second and buys greedily.
-// It learns faster than a person: treat its times as a lower bound.
+// In the lab it sees only revealed labels, fits a max-margin line to them made 30% imperfect,
+// probes the unknown point nearest its line when it can afford to, fires 3 times a second and
+// buys greedily. In the winter it spends THINK seconds on each new problem, then wires the
+// known solution and fires; it enters the winter shortly after Act 1 ends and stops when
+// backprop has learned XOR. It learns faster than a person: treat its times as a lower bound.
 //
 // Everything is seeded (datasets and the bot's rng), so a run is fully deterministic.
 
 import type * as Core from '../src/core.ts';
-import type { LevelId, State, Weights } from '../src/core.ts';
+import type { Combiner, LevelId, State, Weights, WinterId } from '../src/core.ts';
 
 type CoreModule = typeof Core;
 type Levels = Record<LevelId, number>;
@@ -21,22 +23,35 @@ export interface BotRun {
   /** upgrade levels at each one-time purchase */
   snap: Record<string, Levels>;
   levels: Levels;
+  /** Insight held right after each winter purchase */
+  insightAt: Record<string, number>;
   life: number;
-  insightGain: number;
-  winter: boolean;
+  thawed: boolean;
   state: State;
 }
 
 const CPS = 3; // manual fires per second
 const READ = 8; // seconds spent reading a new problem before acting
 const DT = 0.1; // simulation step, seconds
-const MAX_STEPS = 60 * 600; // one hour of game time
-const FARM = 180; // seconds farming after the winter unlocks, before entering it
+const MAX_STEPS = 90 * 600; // 90 minutes of game time
+const CARD = 15; // seconds reading the Act 1 card before entering the winter
+const THINK = 45; // seconds working out how to wire each winter problem
+
+/** a hand-wiring that solves each winter problem (the unit tests check these too) */
+export const wiring = (C: CoreModule): Record<WinterId, { h: Weights[]; comb: Combiner }> => ({
+  // a band along the diagonal: red between two lines (99.3%: the blobs overlap by one point)
+  xor: { h: [[Math.cos(2.356), Math.sin(2.356), 0.45], [Math.cos(5.341), Math.sin(5.341), 0.4]], comb: 'and' },
+  // the triangle's three sides, red inside: −n·p + n·c + r ≥ 0
+  island: { h: C.ISLAND.normals.map((n): Weights => [-n[0], -n[1], C.ISLAND.r + n[0] * C.ISLAND.c[0] + n[1] * C.ISLAND.c[1]]), comb: 'and' },
+  // the two half-planes, red on either
+  ell: { h: C.ELL.lines.map((w): Weights => [...w]), comb: 'or' },
+});
 
 /** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
 export function runBot(C: CoreModule, s: State): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
+  const insightAt: Record<string, number> = {}, WIRING = wiring(C);
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0;
 
   const fit = (): Weights | null => {
@@ -90,13 +105,27 @@ export function runBot(C: CoreModule, s: State): BotRun {
       s.w = [b.w[0], b.w[1], b.w[2] + 0.3 * b.m];
     }
 
+    // the winter: think, then wire the known solution
+    if (s.phase === 'winter' && since > THINK && C.isWinterId(s.ds)) {
+      const n = C.net(s)!, wiring = WIRING[s.ds];
+      if (n.comb !== wiring.comb || n.h[0]![2] !== wiring.h[0]![2]) {
+        wiring.h.forEach((w, i) => C.setUnit(s, i, [...w]));
+        C.setComb(s, wiring.comb);
+      }
+    }
+
     const ds0 = s.ds, ev = C.tick(s, DT, rnd);
     if (ev.includes('solved')) marks['solve_' + ds0] = s.t;
     if (ev.includes('wall')) marks.wall = s.t;
+    if (ev.includes('thaw')) { marks.thaw = s.t; break; }
+    if (s.phase === 'lab' && s.wall && s.t - marks.wall! >= CARD && C.enterWinter(s)) marks.enter = s.t;
 
     // choose a dataset: the next unsolved problem, else the best-paying one
     const av = C.avail(s), unsolved = av.find(d => C.DS[d].need && !s.solved[d]);
-    if (C.rule(s) === 0) {
+    if (s.phase !== 'lab') {
+      const pick = av.find(d => !s.solved[d]) ?? av[av.length - 1];
+      if (pick && pick !== s.ds && s.phase === 'winter') C.choose(s, pick);
+    } else if (C.rule(s) === 0) {
       if (unsolved) C.choose(s, unsolved);
       else {
         const b = av.filter(d => d !== 'drift').pop();
@@ -112,10 +141,11 @@ export function runBot(C: CoreModule, s: State): BotRun {
     const vis = C.UP.filter(u => C.visible(s, u) && !(u.id === 'xor' && s.t - marks.noisy! < 240));
     const once = vis.filter(u => u.once).sort((a, b) => a.base - b.base)[0];
     for (let g = 0; g < 50; g++) {
-      if (once && s.signal >= C.cost(s, once)) {
+      if (once && s[once.cur] >= C.cost(s, once)) {
         C.buy(s, once.id);
         marks[once.id] = s.t;
         snap[once.id] ??= { cell: s.lv.cell, gain: s.lv.gain, patch: s.lv.patch };
+        if (once.cur === 'insight') insightAt[once.id] = s.insight;
         break;
       }
       const rep = vis.filter(u => !u.once).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
@@ -125,8 +155,6 @@ export function runBot(C: CoreModule, s: State): BotRun {
       else break;
     }
 
-    if (s.winter && !marks.wall) marks.wall = s.t;
-    if (s.winter && s.t - marks.wall! >= FARM) { marks.reset = s.t; break; }
   }
 
   return {
@@ -134,9 +162,9 @@ export function runBot(C: CoreModule, s: State): BotRun {
     probes,
     snap,
     levels: { ...s.lv },
+    insightAt,
     life: s.life,
-    insightGain: C.insightGain(s),
-    winter: !!s.winter,
+    thawed: s.thawed,
     state: s,
   };
 }
@@ -147,7 +175,10 @@ const NAMES: Record<string, string> = {
   p_or: 'OR bought', p_nand: 'NAND bought', p_cloud: 'Cloud bought',
   p_gap: 'Narrow gap bought', p_drift: 'Drift bought',
   hebb: 'Hebbian rule', ptron: 'Perceptron (Act 1)', noisy: 'Noisy blobs',
-  xor: 'Navy demonstration starts', wall: 'Winter unlocked', reset: 'Winter entered',
+  xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
+  solve_xor: 'XOR wired by hand', p_island: 'Island bought', solve_island: 'Island wired',
+  r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L wired', r_werbos: 'Werbos (1974)',
+  r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',
 };
 export const milestoneName = (k: string): string => NAMES[k] ?? k;
 export const clock = (t: number): string => {
@@ -160,13 +191,13 @@ export interface PaceSummary {
   milestones: Record<string, number>;
   probes: Record<string, number>;
   levels: Levels;
-  insightGain: number;
+  insightAt: Record<string, number>;
 }
 export function summary(r: BotRun): PaceSummary {
   return {
     milestones: Object.fromEntries(Object.entries(r.marks).map(([k, v]) => [k, Math.round(v)])),
     probes: r.probes,
     levels: r.levels,
-    insightGain: r.insightGain,
+    insightAt: Object.fromEntries(Object.entries(r.insightAt).map(([k, v]) => [k, Math.round(v)])),
   };
 }
