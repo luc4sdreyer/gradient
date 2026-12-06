@@ -44,7 +44,7 @@ const MSG: Record<string, string> = {
   rv_first: 'Review passed. The Navy pays, and the first reporters start to call: Hype.',
   rv_dial: 'Review passed on data no line can separate, with the dial set by hand. The perceptron could not have done it.',
   wall: 'Signal is gone, and confidence with it. Act 1 is over.',
-  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR, and nobody knows how to train one. Rosenblatt’s Mark I had an answer of sorts: a layer of units wired at random and never trained. Only the output learns. A time-shared mainframe runs your network on a sample a second.',
+  enter: '1973. The Lighthill report tells the British government that AI has not delivered, and the money goes. The lab closes and the machines are gone; what you learned stays. Minsky and Papert knew a second layer of units could compute XOR, and nobody knows how to train one. Rosenblatt’s Mark I had an answer of sorts: a layer of units wired at random and never trained. Only the output learns. A time-shared mainframe runs your network on half a sample a second for every unit you wire.',
   newsreel: 'Newsreel, 1970: “The machine that would one day walk, talk and see has been moved to a storage cupboard. It has not complained.”',
   w_xor: 'XOR, solved by lines nobody chose and an output that learned how much to trust each. That is a hidden layer. Nobody will fund it. Island is for sale.',
   w_island: 'The island, fenced in at random. Random units are cheap one at a time and expensive by the dozen. The L is for sale.',
@@ -485,7 +485,7 @@ function showCard(kind: Card): void {
   } else if (kind === 'thaw') {
     const n = S.nets.xor;
     $('endh').textContent = 'Backpropagation, 1986';
-    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. ${S.wunits.xor ? `You solved it in the winter with ${S.wunits.xor} random units; backprop needed ${n?.h.length ?? 2}, because it trains every one of them.` : 'Backprop trains every unit at once.'}</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
+    $('endbody').innerHTML = `<p>The network found the XOR band by itself, in ${n?.epochs ?? 0} passes over the data. ${S.wunits.xor ? `XOR ended the winter with ${S.wunits.xor} random units; backprop needs ${n?.h.length ?? 2}, because it trains every one of them.` : 'Backprop trains every unit at once.'}</p><p>Act 2 starts here: you stop placing lines and start designing networks. Prove each one on points it has never seen.</p>`;
     $('endstats').textContent = `The winter: ${minutes(S.t - (S.winterAt ?? S.t))}`;
     $('endok').textContent = 'Start designing';
     $('endalt').hidden = true;
@@ -627,7 +627,7 @@ function renderDs(): void {
 }
 const HINT = {
   lab: 'You are the learning rule. Drag the big handle or the line to move it, and the small handle to turn it. Red dots belong in the red zone, blue squares in the blue; circled points are wrong. Correct samples earn signal, mistakes cost 1.5 times as much, and photocells fire blind.',
-  winter: 'Nobody can train a hidden layer, so it is wired at random: each faint line is a unit nobody chose, and only the output learns, by Widrow–Hoff, how much to trust each. Buy random units until the network can do the problem. Correct samples earn Insight, mistakes cost 1.5 times as much, and the mainframe fires blind.',
+  winter: 'Nobody can train a hidden layer, so it is wired at random: each faint line is a unit nobody chose, and only the output learns, by Widrow–Hoff, how much to trust each. Buy random units until the network can do the problem. Correct samples earn Insight and mistakes cost 1.5 times as much; the mainframe fires blind, half a sample a second for every unit you have wired.',
   spring: 'Backprop trains the network; you design it. Each faint line is a first-layer unit, and the shaded region is the whole network’s answer. Filled points are for training, hollow ones for testing.',
 };
 const pct0 = (a: number) => `${Math.round(a * 100)}%`;
@@ -702,6 +702,7 @@ function frame(): void {
   $('goal').textContent = spring() ? (n && C.isSpringId(S.ds) ? springGoal(S.ds, n) : '')
     : !lad ? ''
     : S.solved[S.ds] ? (lab ? BEST_HINT(mg) : 'Solved.')
+    : S.phase === 'winter' ? `Solve: build a streak of ${need} with your own Fire: each correct sample adds one, each mistake takes one off.`
     : `Solve: fire ${need} correct samples in a row yourself.${hid ? ` Grey points are unlabelled: Fire reveals a random one, or click one to probe it for ${C.probeCost(S)} signal.` : ''}`;
   // the spring: test accuracy against the target, and the proof's checks in a row
   const sp = spring() && C.isSpringId(S.ds);
@@ -833,7 +834,7 @@ function loop(now: number): void {
       say('wall');
       showCard('act1');
     } else if (k === 'thaw') {
-      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, with ${S.nets.xor?.h.length ?? 2} units it trained itself.${S.wunits.xor ? ` The winter needed ${S.wunits.xor} random ones.` : ''}`);
+      note(`Backprop learned XOR in ${S.nets.xor?.epochs ?? 0} passes over the data, with ${S.nets.xor?.h.length ?? 2} units it trained itself.${S.wunits.xor ? ` The winter used ${S.wunits.xor} random ones.` : ''}`);
       say('newsreel2');
       say('spring');
       showCard('thaw');

@@ -199,7 +199,7 @@ export interface State {
   reviews: number;
   /** the networks of the winter and spring, one per problem */
   nets: Partial<Record<WinterId | SpringId, Net>>;
-  /** the random units each winter problem was solved with */
+  /** the random units each winter problem had when the winter ended */
   wunits: Partial<Record<WinterId, number>>;
   /** the spring: backprop's learning rate, whether training runs, test evaluations passed in a row
       and game time since the last one, and the fewest hidden units each problem was proved with */
@@ -491,13 +491,13 @@ export const UP: Upgrade[] = [
   { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab,
     req: s => !!s.has.pr_congress && s.reviews >= REVIEWS.length },
   // the winter: problems and the research chain to backpropagation, paid in Insight
-  { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line. The output learns how much to trust it.', base: 0, rate: 1.3, ...cold,
+  { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line, which the output learns to weigh. The mainframe runs every unit you wire: +0.5 samples a second.', base: 0, rate: 1.3, ...cold,
     req: s => { const n = net(s); return !!n && !n.trained && n.h.length < K.MAXR; } },
-  { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 90, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 300, once: true, ...cold, req: s => !!s.solved.island },
-  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 180, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 700, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
-  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what a dozen random ones did. Ends the winter.', base: 2500, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
+  { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 325, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 1100, once: true, ...cold, req: s => !!s.solved.island },
+  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 650, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 2500, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what a dozen random ones did. Ends the winter.', base: 9000, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.ell },
   // the spring: Act 2's first chapter, paid in Insight from proofs and citations
   { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second.', base: 50, rate: 2.5, ...warm, req: s => s.proved.xor !== undefined },
   sprob('rings', 80, 'xor', 'A closed boundary: more units bend it into a loop.'),
@@ -548,7 +548,7 @@ export const K = {
       between Linnainmaa's rewirings; Werbos's step along the gradient, per second */
   MAXR: 40,
   SETTLE: 4,
-  MAINFRAME: 1,
+  MAINFRAME: 0.5,
   STUDENT: 2,
   PRUNE: 15,
   NUDGE: 0.03,
@@ -986,10 +986,16 @@ export const value = (s: State): number => {
   const g = margin(s);
   return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
 };
-/** samples fired per second without you: photocells in the lab; in the winter, the mainframe and
-    Werbos's graduate student */
+/** every random unit wired in the winter, on every problem opened (the current one's network is
+    created on first use, so its starting units count from the start) */
+export const wired = (s: State): number => {
+  if (s.phase === 'winter') net(s);
+  return WINTER_LADDER.reduce((a, k) => a + (s.nets[k] && !s.nets[k].trained ? s.nets[k].h.length : 0), 0);
+};
+/** samples fired per second without you: photocells in the lab; in the winter, the mainframe, which
+    runs every unit you have wired (MAINFRAME samples a second each), and Werbos's graduate student */
 export const rate = (s: State): number =>
-  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME + (s.has.r_werbos ? K.STUDENT : 0) : 0;
+  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME * wired(s) + (s.has.r_werbos ? K.STUDENT : 0) : 0;
 
 export function learn(s: State, p: Point): void {
   if (s.phase !== 'lab') return;
@@ -1018,7 +1024,8 @@ export function learn(s: State, p: Point): void {
 // Rules
 
 /* scoring: a correct answer earns the sample's value, a mistake costs 1.5 times as much, so 60% accuracy is break-even.
-   Every sample also extends or breaks the streak that proves a problem solved. In the lab the
+   Each of your own samples also extends the streak that proves a problem solved; a mistake breaks
+   it in the lab and takes one off it in the winter. In the lab the
    earnings are signal; in the winter they are Insight, earned by your own Fire and the mainframe's,
    and after Werbos a graduate student's. */
 
@@ -1070,7 +1077,8 @@ export function fire(s: State, n: number, rnd: () => number, manual = false): nu
     if (hid) reveal(s, idx);
     const ok = predict(s, p) === p.t;
     if (ok) c++;
-    if (manual) s.streak = ok ? s.streak + 1 : 0;
+    // a mistake breaks the streak in the lab; in the winter it only costs one
+    if (manual) s.streak = ok ? s.streak + 1 : s.phase === 'winter' ? Math.max(0, s.streak - 1) : 0;
     learn(s, p);
   }
   const g = (c - K.LOSS * (m - c)) * (n / m) * v;
@@ -1095,7 +1103,6 @@ export function checkSolve(s: State): boolean {
   const n = need(s);
   if (!n || s.solved[s.ds] || s.streak < n) return false;
   s.solved[s.ds] = true;
-  if (s.phase === 'winter' && isWinterId(s.ds)) s.wunits[s.ds] = net(s)?.h.length ?? 0;
   s.streak = 0;
   return true;
 }
@@ -1149,6 +1156,7 @@ export function enterWinter(s: State): boolean {
 }
 /** backprop arrives: every network becomes a smooth one that trains itself from random weights */
 function thaw(s: State): void {
+  for (const k of WINTER_LADDER) if (s.nets[k]) s.wunits[k] = s.nets[k].h.length;
   s.phase = 'spring';
   s.streak = 0;
   s.rounds = s.evalT = 0;
