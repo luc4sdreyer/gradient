@@ -277,13 +277,13 @@ const prob = (k: Exclude<LadderId, 'and'>, base: number, prev: LadderId): OnceUp
 });
 const lab = { phase: 'lab', cur: 'signal' } as const;
 const cold = { phase: 'winter', cur: 'insight' } as const;
-/* Act 0 prices are set so each problem takes a new player about 5 minutes (the bot, about 4):
+/* Act 0 prices are set so each problem takes a new player about 5 minutes (`pnpm pace --novice`):
    the first photocell costs about 300 Fires on AND and barely helps, so the opening is clicking
    and learning the controls, and each next problem must be earned rather than bought at once. */
 export const UP: Upgrade[] = [
   { id: 'cell', name: 'Photocell', desc: 'Fires one sample per second.', base: 300, rate: 1.1, ...lab },
   { id: 'gain', name: 'Amplifier', desc: '×1.25 signal per sample, gains and losses alike.', base: 1000, rate: 4, ...lab },
-  prob('or', 900, 'and'), prob('nand', 1600, 'or'), prob('cloud', 4000, 'nand'), prob('gap', 1e4, 'cloud'), prob('drift', 2.2e4, 'gap'),
+  prob('or', 900, 'and'), prob('nand', 1300, 'or'), prob('cloud', 3500, 'nand'), prob('gap', 1e4, 'cloud'), prob('drift', 2.2e4, 'gap'),
   { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 4e4, once: true, ...lab, req: s => !!s.solved.drift },
   { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 5e4, once: true, ...lab, req: s => !!s.has.hebb },
   { id: 'patch', name: 'Patch panel', desc: 'Photocells fire ×1.6 faster.', base: 3e4, rate: 4, ...lab, req: s => !!s.has.ptron },

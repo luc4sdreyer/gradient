@@ -82,7 +82,7 @@ The prototype went through five rounds of playtest feedback in one day. Each cha
 | 4 | How does XOR lead to the winter? XOR should be free and a scene, signal draining as confidence collapses; after it, go back and build Insight; XOR must not lock again | XOR became "The Navy demonstration": free, a 40 s scene with the interface locked, signal falling to zero on a fixed schedule, story lines at 10, 20 and 30 s. Afterwards the winter is unlocked and every dataset is free to use | The old hidden 60 s timer paused when the player switched away, so a sensible player trying to stop the losses never reached the winter |
 | 5 | Problems before Hebb are still too easy; need playtest skips; the line controls are brittle; why does Insight grow while idling on XOR? | Hidden labels until a problem is solved; clicking a grey point probes its label for 4× the dataset's value; photocells fire blind; the streak counts only the player's own Fire; Drift's labels fade after 15 s; a Jump to menu; new line controls; Insight counts net signal change | Photocells were revealing labels and building streaks for free. Insight counted gross positive batches, so lucky XOR batches added to it while signal sat at zero |
 | 6 | Move the first prestige to 6–12 hours, like Paperclips | The Act 2 design and its 10-hour arc | Not yet applied to the prototype (see Known issues) |
-| 7 | The opening still runs too fast: a few Fires and a few photocells and you fly through the datasets. Railroad the order with prices: about 300 clicks before the first photocell, which then does almost nothing, and about 5 minutes per dataset for a new player | Photocell 300 (×1.1 each, was 12 and ×1.2), amplifier 1,000, problems 900 / 1,600 / 4,000 / 10,000 / 22,000, Hebb 40,000, perceptron 50,000, Noisy blobs 80,000. The bot takes 3.5 to 4.5 minutes per problem (was under 1), and a bot firing 10 times a second about 3 | Cheap photocells were compounding from the first minute, so automation outran the player's understanding of the line |
+| 7 | The opening still runs too fast: a few Fires and a few photocells and you fly through the datasets. Railroad the order with prices: about 300 clicks before the first photocell, which then does almost nothing, and about 5 minutes per dataset for a new player | Photocell 300 (×1.1 each, was 12 and ×1.2), amplifier 1,000, problems 900 / 1,300 / 3,500 / 10,000 / 22,000, Hebb 40,000, perceptron 50,000, Noisy blobs 80,000. The bot takes 3.5 to 4.5 minutes per problem (was under 1), and a bot firing 10 times a second about 3. `pnpm pace --novice` (2 Fires a second, slow and imprecise) takes 5 to 6.5 minutes per problem and reaches its first photocell after about 300 Fires | Cheap photocells were compounding from the first minute, so automation outran the player's understanding of the line |
 
 ## Prototype technical state
 
@@ -107,8 +107,8 @@ The prototype is one 452-line HTML file of vanilla JavaScript with no dependenci
 | --- | --- | --- | --- | --- |
 | AND | ×1 | 10 | start | Shown |
 | OR | ×1.3 | 20 | 900 | Hidden |
-| NAND | ×1.7 | 30 | 1,600 | Hidden |
-| Cloud | ×2.2 | 50 | 4,000 | Hidden |
+| NAND | ×1.7 | 30 | 1,300 | Hidden |
+| Cloud | ×2.2 | 50 | 3,500 | Hidden |
 | Narrow gap | ×2.8 | 80 | 10,000 | Hidden |
 | Drift | ×3.5 | 25 | 22,000 | Hidden, fading after 15 s |
 | Noisy blobs | ×12 | none | 80,000 | Shown |
@@ -130,24 +130,21 @@ Constants in `K`: mistake cost 1.5 (break-even 60%), margin bonus up to ×1.4, �
 
 All pacing was tuned with a bot that plays through the pure game core, and every build was checked in headless Chromium before publishing. The three scripts are attached to the chat alongside this doc; they are not in the downloaded artifacts.
 
-**Current pacing, from the learner bot (3 clicks a second, greedy buying):**
+**Current pacing, from the learner bot (greedy buying), with its two profiles:** attentive (3 Fires a second, the golden baseline) and novice (2 a second, 30 s reading each problem, a sloppier line and fewer probes; `pnpm pace --novice`).
 
-| Milestone | Run 1 |
-| --- | --- |
-| AND solved | 0:12 |
-| First photocell | 1:18 |
-| OR bought | 3:58 |
-| Narrow gap solved | 18:11 |
-| Drift solved | 22:13 |
-| Hebbian rule | 26:18 |
-| Perceptron (Act 1) | 30:03 |
-| Noisy blobs | 35:41 |
-| Navy demonstration starts | 39:41 |
-| Act 1 complete | 40:21 |
+| Milestone | Attentive | Novice |
+| --- | --- | --- |
+| First photocell | 1:18 | 2:29 |
+| OR bought | 3:58 | 6:33 |
+| Narrow gap solved | 17:38 | 25:26 |
+| Drift solved | 21:41 | 30:31 |
+| Hebbian rule | 25:48 | 35:01 |
+| Perceptron (Act 1) | 29:34 | 38:51 |
+| Noisy blobs | 35:13 | 44:35 |
+| Act 1 complete | 39:53 | 49:15 |
+| Backprop learns XOR | 47:57 | 60:02 |
 
-These are round 7's numbers; `pnpm pace` prints the current ones, winter included.
-
-The bot fits a perfect max-margin line to whatever labels it has seen, so it learns faster than a person. Expect real players to take noticeably longer on the hidden-label problems.
+These are round 7's numbers; `pnpm pace` prints the current ones. Both profiles fit a max-margin line to whatever labels they have seen, so even the novice learns more cleanly than a person: it models a slower player, not a confused one.
 
 **The tools:**
 
@@ -177,7 +174,7 @@ The biggest issue is structural: the prototype still treats the AI Winter as a p
 
 **Smaller issues:**
 
-- Pacing comes from a bot that learns better than a person. No human timings have been measured yet.
+- Pacing comes from a bot that learns better than a person, even in its novice profile. No human timings have been measured yet.
 - The stretch from Hebb to the perceptron (about 2 minutes) has no decisions in it, only buying photocells and amplifiers.
 - OR and NAND have hidden labels, but their briefs state the truth table, so hiding adds little there. This is deliberate for now: the gates are the tutorial.
 - Datasets use fixed seeds, so every run has the same point layouts. Worth varying once there are repeat runs.
