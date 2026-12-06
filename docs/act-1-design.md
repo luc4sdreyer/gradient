@@ -1,0 +1,121 @@
+# Gradient: Act 1 design
+
+Dec 6, 2026 · @Lucas Dreyer
+
+## Why Act 1 needs content
+
+Act 1 runs from buying the perceptron rule to the Navy demonstration. Today it lasts about 10 minutes for either bot profile, and the player only buys things: the perceptron sets the line, then a patch panel, Noisy blobs and the demonstration follow. The arc in the Act 2 design gives Act 1 an hour (0:45 to 1:45 overall) and names the player's role as the trainer. That role does not exist yet.
+
+The ending is already strong. What is missing is a reason to play before it, and a rise that the demonstration can bring down.
+
+Decided: build Act 1 from two ideas, **the Widrow–Hoff rule** (a second learning rule with a learning-rate dial) and **Navy reviews and Hype** (targets that pay, and a meter that climbs toward the promise Rosenblatt cannot keep). Rejected: the Mark I hardware (its random association layer partly solves XOR, which muddles the lesson, and it brings images in before Act 2), and more datasets alone (no new idea).
+
+## The arc of the act
+
+Three chapters of about 20 minutes each, times from the start of the act for a new player:
+
+| Chapter | Time | What is new | Feel | Ends with |
+| --- | --- | --- | --- | --- |
+| 1. The perceptron (1958) | 0:00–0:20 | The perceptron trains itself; the first Navy review; Hype appears | Relief: the line moves on its own, and someone is paying | The first review passed, and the first press beat |
+| 2. The rival rule (1960) | 0:20–0:40 | Widrow–Hoff and the learning-rate dial; heavily overlapping data where the perceptron barely breaks even | Hands-on again: tuning a dial against a live error curve | A review on overlapping data passed with the dial |
+| 3. The promise (1960s) | 0:40–1:00 | Press upgrades that buy Hype; reviews escalate; the last review is XOR | Flying: income multiplied, claims getting absurd | The Navy demonstration and the collapse |
+
+The emotional shape is a rise with a cause: every press upgrade makes the money better and the promise bigger, so the demonstration lands on a peak the player built.
+
+## Chapter 2 core: the Widrow–Hoff rule
+
+The Widrow–Hoff rule, also called the LMS rule (least mean squares) and the training rule of ADALINE (1960), learns from how wrong the unit was, not only whether it was wrong. Each sample moves the weights by the learning rate times the error times the input: w ← w + η (t − w·x) x. On data no line can separate, the perceptron keeps jumping from one mistake to the next; Widrow–Hoff settles where the squared error is lowest.
+
+**Why it earns its place:** it is gradient descent on one unit. When backprop arrives at the end of the winter, it is this rule pushed through hidden layers, and Act 2's learning-rate dial arrives already taught.
+
+**What the player does:**
+
+- **Buy the rule.** "Widrow–Hoff rule (1960)" adds a switch between the two rules. The perceptron stays better on separable data, where it stops moving once it is right, so neither rule simply replaces the other.
+- **Turn the dial.** A log-scale learning rate with a live error curve over recent samples. Too high and the line swings and the error explodes; too low and it crawls toward the answer while samples are wasted.
+- **Choose the data.** New overlapping datasets, where the rule and the dial decide whether a dataset pays at all.
+
+**Measured on the current core** (20,000 samples, accuracy averaged after the first 2,000; net is earnings per sample with mistakes at 1.5×):
+
+| Data | Perceptron | Widrow–Hoff, η = 0.01 | Net per sample, perceptron → Widrow–Hoff |
+| --- | --- | --- | --- |
+| Noisy blobs (spread 0.3) | 92.4% | 95.5% | 0.81 → 0.89, about 10% more |
+| Overlap, spread 0.45 | 77.5% | 84.0% | 0.44 → 0.60, about 1.4× |
+| Overlap, spread 0.6 | 65.2% | 70.7% | 0.13 → 0.27, about 2× |
+
+Noisy blobs is too clean to show the difference. Chapter 2 needs the heavier overlaps, where the perceptron hovers near break-even (60%) and Widrow–Hoff doubles the income. On Noisy blobs the rule's useful range runs from about η = 0.001 (settles, slowly) to 0.05; at 0.5 accuracy dips to 64% at worst, and at 1 it falls to 26%. The dial's sweet spot should move between datasets so it stays a small skill test.
+
+**Datasets for chapter 2** (names are placeholders with a Navy flavour, values to tune):
+
+| Dataset | Overlap | Point of it |
+| --- | --- | --- |
+| Noisy blobs | Light | Exists; now the first review's data |
+| Sonar pings | Medium (spread about 0.45) | Widrow–Hoff pays about 1.4× the perceptron |
+| Radar clutter | Heavy (spread about 0.6), plus a few outliers far from their class | The perceptron barely breaks even; outliers punish a high learning rate |
+
+Act 2's content ladder uses sonar for its second problem (rings), so one of these names should change before both exist.
+
+## Chapter 1 and 3 core: Navy reviews and Hype
+
+**Reviews.** The Office of Naval Research funds the lab and checks its progress. One review is open at a time: a dataset, an accuracy to hold and a deadline in game time, for example "hold 90% on Noisy blobs for 60 seconds before the next review". Passing pays a lump of signal and raises Hype. Missing the deadline costs Hype, not signal, and the review returns with the same target, so failing is a setback rather than a lock.
+
+**Hype.** A meter from 0 upward that multiplies signal per sample (start with ×(1 + Hype/10) and tune). It rises with passed reviews and press upgrades and never decays on its own, so it is a record of how much has been promised. Every Hype point also raises the next review's target a little: the bigger the claims, the harder the proof.
+
+**Press upgrades (chapter 3).** One-time purchases that cost signal and add Hype, each with a newsreel line in the log. They are the act's late-game upgrades: the player buys their way into the promise.
+
+| Upgrade | Era | Hype | Log line (draft) |
+| --- | --- | --- | --- |
+| Lab open day | 1958 | +1 | Visitors watch the machine tell left from right. |
+| Press conference | 1958 | +2 | The Navy unveils "the embryo of an electronic computer". |
+| Technical journal article | 1958 | +2 | Psychological Review prints the theory. Few reporters read it. |
+| Newspaper syndication | 1958 | +3 | Wire services run the story in every state. |
+| The New York Times | 1958 | +5 | It will "walk, talk, see, write, reproduce itself and be conscious of its existence". |
+| Popular science feature | early 1960s | +3 | Cutaway drawings of the electronic brain. |
+| Book: Principles of Neurodynamics | 1962 | +4 | Rosenblatt sets out everything perceptrons will do. |
+| Congressional briefing | 1960s | +5 | Budgets follow the headlines. Opens the final review. |
+
+The order is loose history: the 1958 press event and its newspaper coverage came first and the book in 1962. The humour comes from the claims outrunning the machine, in line with the decision that history should be accurate but not stiff.
+
+**The last review is XOR.** After the briefing, the final review asks for XOR, which no line can do. Buying it is the Navy demonstration as it works today: free, 40 seconds, the interface locked, signal draining to zero. What changes is that the Hype meter crashes with it, from its peak to zero, and the scene's three story lines quote the press upgrades the player bought, so a player who bought the New York Times hears it read back to them.
+
+## Economy and pacing
+
+| Resource | Kind | Comes from | Goes to |
+| --- | --- | --- | --- |
+| Signal | Money | Samples, as now; review payouts | Photocells, amplifiers, patch panels, the Widrow–Hoff rule, datasets, press upgrades |
+| Hype | A meter | Passed reviews, press upgrades | Multiplies signal; raises review targets; crashes in the demonstration |
+
+Rules carried over from Act 0 and the Act 2 design:
+
+- **Something new every 5 to 10 minutes.** A review, a dataset, the rule, or a press upgrade. Reviews fill the gaps between purchases, which is what the stretch after the perceptron lacks today.
+- **Close price gaps.** Between one-time unlocks income only crawls; press upgrades should be priced so each arrives a few minutes after the last.
+- **Money falls to zero only in the scene.** Missed reviews cost Hype, never signal.
+
+The target is about 60 minutes from the perceptron to the demonstration for the novice profile, about 45 for the attentive one. Act 0 now takes the novice about 30 minutes against the arc's 45, so the demonstration would land near 1:30 rather than 1:45. That is acceptable, or Act 0 can grow later (three-input gates and a majority function, as the Act 2 design suggests).
+
+## Implementation notes
+
+- **Core.** A new rule (`Rule` 3), the learning rate in state, the review (dataset, target, deadline, progress) and Hype in state; the save version goes up. Everything stays pure and testable, as now.
+- **The dial needs an error signal.** Keep a moving average of squared error over recent samples for the curve; it also lets the bot tune the dial.
+- **The bot needs to play the act.** It must pick a rule, set the dial (a simple search: halve or double the rate when the error curve worsens or crawls) and chase reviews. The novice profile should tune more slowly and overshoot.
+- **Playtest tools.** Jump to gains the chapter starts (The rival rule, The promise), and the footer gets +Hype.
+- **The scene.** The demonstration's beats become templates filled from the press upgrades bought; the drain schedule is unchanged.
+
+## Risks
+
+| Risk | Why it matters | Mitigation |
+| --- | --- | --- |
+| Reviews feel like chores | Targets with deadlines can nag | Generous deadlines, no signal penalty, and only one review at a time |
+| The dial is a 10-second toy | Once set it stays set | The sweet spot moves per dataset, and outliers on Radar clutter punish high rates |
+| Overlap with Act 2's contracts and credibility | Both acts would have targets that pay | Act 1 reviews are single, scripted and narrative; Act 2 contracts are slots you choose and keep. Hype and credibility are mirror images: one is promised, the other earned |
+| Hype multiplies income too hard | Exponential on exponential flattens the pacing | Hype adds linearly to a multiplier and is bounded by the number of upgrades and reviews |
+
+## Open questions
+
+- [ ] **Should Hype raise review targets,** or only multiply income? Raising targets makes the trap literal but can stall a weak player.
+- [ ] **Does the perceptron stay useful after Widrow–Hoff,** or should the switch be one-way? Keeping both teaches that each rule has its job, but adds a choice that may not matter often.
+- [ ] **Does the demonstration's drain scale with Hype,** or stay a fixed 40 s to zero? Scaling adds nothing mechanically (signal always ends at zero) unless Hype changes what the winter starts with.
+- [ ] **Dataset names:** sonar appears in Act 2's ladder. Rename here or there.
+
+## Sources
+
+Not checked against a source here, from general knowledge: ADALINE and the LMS rule (Widrow and Hoff, Stanford, 1960); the July 1958 Office of Naval Research press event and the New York Times article and its quote; Rosenblatt's 1958 paper in Psychological Review; Principles of Neurodynamics (1962). Confirm these before they appear in game text.
