@@ -15,6 +15,17 @@ const MSG: Record<string, string> = {
   gap: 'Narrow gap solved. That took a steady hand. Drift is for sale.',
   drift: 'Drift solved. Keeping up by hand is a full-time job, and the Hebbian rule is now for sale.',
   hebb: '1949. Donald Hebb: connections that fire together grow stronger. The weights now move after every sample, and they overrule your hand.',
+  x_colossus: '1944. At Bletchley Park, Colossus reads teleprinter tape by photocell, five thousand characters a second. Your photocells borrow the trick.',
+  x_eniac: '1946. ENIAC: eighteen thousand vacuum tubes in a room in Philadelphia, and a machine that computes rather than counts.',
+  x_trans: '1947. At Bell Labs, Bardeen, Brattain and Shockley make a switch with no glass and no warm-up: the transistor.',
+  x_shannon: '1948. Claude Shannon measures information in bits, and shows how much of a signal survives the noise.',
+  x_wiener: '1948. Norbert Wiener names a field: cybernetics, control and communication in the animal and the machine.',
+  x_turing: '1950. Alan Turing asks whether machines can think, and proposes the imitation game as a test.',
+  x_704: 'The perceptron first runs as a program on the Weather Bureau’s IBM 704. In a demonstration it learns left from right after fifty tries.',
+  x_onr: 'The Office of Naval Research signs a contract. The perceptron project at Cornell is the Navy’s now.',
+  x_7090: '1959. IBM’s 7090: the 709 rebuilt with transistors, about six times as fast.',
+  x_memistor: '1960. Widrow’s memistor holds a weight as copper plated onto a pencil lead, set by current. Adaptive circuits in hardware.',
+  x_madaline: '1962. MADALINE: many ADALINEs wired together, voting on the answer.',
   ptron: '1958. Rosenblatt’s perceptron updates only when it is wrong, and is guaranteed to find a dividing line if one exists. Act 1 begins.',
   noisy: 'Real data overlaps. No line here is mistake-free, and every mistake costs.',
   lms: '1960. At Stanford, Bernard Widrow and Ted Hoff build ADALINE. Its rule learns from how wrong the weighted sum was, not only whether the answer was: least mean squares. Set the learning rate yourself.',
@@ -54,10 +65,14 @@ const MSG: Record<string, string> = {
   p_stripes: 'Stripes: four parallel boundaries. Random lines are almost never parallel, so it takes a crowd.',
   p_twin: 'Two islands: two closed regions, and the most valuable problem of the winter.',
   ug: 'The first undergraduate starts on the grunt work: firing samples all day, exactly as you would.',
-  c_dram: '1970. Intel’s 1103 goes on sale, the first DRAM chip. Core memory’s days are numbered, and the mainframe runs twice as fast.',
-  c_4004: '1971. The Intel 4004 puts a processor on a single chip. The mainframe runs twice as fast again.',
+  c_dram: '1970. Intel’s 1103 goes on sale, the first DRAM chip. Core memory’s days are numbered, and the mainframe runs five times as fast.',
+  c_4004: '1971. The Intel 4004 puts a processor on a single chip. The mainframe runs five times as fast again.',
   c_altair: '1975. The Altair 8800 is on the cover of Popular Electronics: a computer kit for $439. The department buys several.',
   c_vax: '1977. DEC’s VAX-11/780: a million instructions a second, and the department has its own.',
+  night: 'The night shift: the mainframe runs your jobs while the rest of the department sleeps.',
+  w_ta: 'Terminals for the undergraduates. A hundred of them, all on the mainframe, all night.',
+  r_hop: '1982. John Hopfield, a Caltech physicist, publishes a network that stores memories as the valleys of an energy. Physicists start reading about neural networks, and the field has visitors again.',
+  r_boltz: '1985. Ackley, Hinton and Sejnowski’s Boltzmann machine learns with hidden units, slowly, by sampling. It works. The question is no longer whether a hidden layer can be trained, but how to do it fast.',
   p_island: 'The island: mostly sea, so even a poor network earns here. Fencing in the red takes many more units.',
   p_ell: 'The L: two arms of red around a blue corner.',
   r_linn: '1970. Seppo Linnainmaa’s master’s thesis describes reverse-mode differentiation: the gradient of any calculation, for about the cost of running it backwards. Nobody connects it to neural networks, but it says which units the output barely uses. Every few seconds the weakest is rewired, and kept only if that helps.',
@@ -124,7 +139,7 @@ const fmt = (n: number): string => {
 };
 const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
 
-const SAVE_KEY = 'gradient-proto-v11';
+const SAVE_KEY = 'gradient-proto-v13';
 const store = {
   get(): unknown {
     try { return JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'); } catch { return null; }
@@ -455,7 +470,7 @@ cv.addEventListener('pointerdown', ev => {
   ev.preventDefault();
   if (h.mode === 'probe') {
     if (C.probe(S, h.i)) flash.push({ i: h.i, t: performance.now() });
-    else note(`Not enough signal to probe: a probe costs ${C.probeCost(S)}.`);
+    else note(`Not enough signal to probe: a probe costs ${fmt(C.probeCost(S))}.`);
     return;
   }
   const [x, y] = toData(px, py, geo()), { hc: c } = syncHandle(h.i);
@@ -552,7 +567,7 @@ function renderReview(): void {
   $('rvlab').textContent = on ? `Held at ${pct(rv.target)} or better` : `Paused: switch to ${C.DS[r.ds].name}`;
   $('rvheld').textContent = `${Math.floor(rv.held)} / ${Math.ceil(rv.need)} s`;
   $('rvbar').style.width = Math.min(100, (rv.held / rv.need) * 100) + '%';
-  $('rvdue').textContent = `Due in ${clockStr(Math.max(0, r.time - rv.t))} · pays ${fmt(r.pay * C.hypeMult(S))} and +${r.hype} Hype`;
+  $('rvdue').textContent = `Due in ${clockStr(Math.max(0, r.time - rv.t))} · pays ${fmt(C.reviewPay(S, r))} and +${r.hype} Hype`;
   $('rvgo').hidden = on;
   $('rvgo').textContent = `Go to ${C.DS[r.ds].name}`;
 }
@@ -620,12 +635,18 @@ function renderNet(n: Net): void {
   $('netsvg').innerHTML = lines + dots + lab;
 }
 
+/** the postdoc card's line on who is ready to graduate */
+function gradNote(): string {
+  const n = C.graduates(S), w = C.nextGraduate(S);
+  const ready = `${n} ${n === 1 ? 'student is' : 'students are'} ready to graduate`;
+  return w === null ? `${ready}.` : `${ready}; the next in ${Math.ceil(w)} s.`;
+}
 function renderUps(): void {
   const ups = C.UP.filter(u => C.visible(S, u));
   $('ups').innerHTML = ups.map(u => {
-    const c = C.cost(S, u), ok = S[u.cur] >= c, lv = u.once ? '' : ` <span class="lv">${C.level(S, u)}</span>`;
-    const price = !c ? 'Free' : u.cur === 'insight' ? `${fmt(c)} Insight` : fmt(c);
-    return `<button class="up${u.once ? ' key' : ''}" data-u="${u.id}" aria-disabled="${!ok || !!S.scene}"><b>${u.name}${lv}</b><small>${u.desc}</small><span class="c">${price}</span></button>`;
+    const c = C.cost(S, u), ok = C.funds(S, u) >= c, lv = u.once ? '' : ` <span class="lv">${C.level(S, u)}</span>`;
+    const price = !c ? 'Free' : u.cur === 'insight' ? `${fmt(c)} Insight` : u.cur === 'grads' ? `${c} student${c > 1 ? 's' : ''}` : fmt(c);
+    return `<button class="up${u.once ? ' key' : ''}" data-u="${u.id}" aria-disabled="${!ok || !!S.scene}"><b>${u.name}${lv}</b><small>${u.desc}${u.cur === 'grads' ? ` ${gradNote()}` : ''}</small><span class="c">${price}</span></button>`;
   }).join('') +
     (S.scene ? '<p class="lockmsg">Everything is frozen while the Navy watches.</p>'
       : spring() && !ups.length ? '<p class="lockmsg">Nothing to buy yet: prove a problem to publish it.</p>' : '');
@@ -723,7 +744,7 @@ function frame(): void {
     : !lad ? ''
     : S.solved[S.ds] ? (lab ? BEST_HINT(mg) : 'Solved.')
     : S.phase === 'winter' ? `Solve: build a streak of ${need} with your own Fire: each correct sample adds one, each mistake takes one off.`
-    : `Solve: fire ${need} correct samples in a row yourself.${hid ? ` Grey points are unlabelled: Fire reveals a random one, or click one to probe it for ${C.probeCost(S)} signal.` : ''}`;
+    : `Solve: fire ${need} correct samples in a row yourself.${hid ? ` Grey points are unlabelled: Fire reveals a random one, or click one to probe it for ${fmt(C.probeCost(S))} signal.` : ''}`;
   // the spring: test accuracy against the target, and the proof's checks in a row
   const sp = spring() && C.isSpringId(S.ds);
   $('testw').hidden = !sp;
@@ -818,7 +839,7 @@ function frame(): void {
   const lp = C.DATA[S.ds][S.last];
   $('lamp').setAttribute('fill', lp ? (C.predict(S, lp) > 0 ? 'var(--red)' : 'var(--blue)') : 'var(--line)');
 
-  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (S[u.cur] >= C.cost(S, u)) + (u.once ? '' : C.level(S, u)) : '')).join() + S.ds + S.phase + !!S.scene + S.wall + Math.floor(S.hype);
+  const ns = C.UP.map(u => (C.visible(S, u) ? u.id + (C.funds(S, u) >= C.cost(S, u)) + (u.once ? '' : C.level(S, u)) : '')).join() + S.ds + S.phase + !!S.scene + S.wall + Math.floor(S.hype) + (C.UP.some(u => u.cur === 'grads' && C.visible(S, u)) ? gradNote() : '');
   if (ns !== sig) { sig = ns; renderUps(); }
   const ds = S.ds + S.phase + JSON.stringify(S.has) + JSON.stringify(S.solved) + JSON.stringify(S.proved) + !!S.scene;
   if (ds !== psig) { psig = ds; renderDs(); }
@@ -993,7 +1014,7 @@ const isSave = (d: unknown): d is Partial<State> & { v: number } =>
   typeof d === 'object' && d !== null && typeof (d as { v?: unknown }).v === 'number' && (d as { v: number }).v !== 0;
 function start(data: unknown): void {
   const d = isSave(data) ? data : store.get();
-  S = isSave(d) && d.v === 11 ? Object.assign(C.fresh(), d) : C.fresh();
+  S = isSave(d) && d.v === 13 ? Object.assign(C.fresh(), d) : C.fresh();
   if (!S.log.length) say('start');
   renderLog();
   if (S.saved) {

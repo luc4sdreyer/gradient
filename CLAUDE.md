@@ -16,7 +16,8 @@ prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
 - `pnpm test:dist`: the browser checks against the built page. Run after touching the build or imports.
 - `pnpm test`: fast, Node only. `pnpm test:e2e`: headless Chromium.
 - `pnpm pace [--set "<js with core as C>"] [--snap] [--write-baseline]`: pacing report.
-- `pnpm tune '<[[id, minute], …]>'`: prices the spring's one-time upgrades so the bot buys each at a target minute (the economy compounds; see "The idle engine" in docs/act-2-design.md).
+- `pnpm tune [--from <stage>] '<[[id, minute], …]>'`: prices one-time upgrades so the bot buys each at a target minute from a Jump to stage (the spring by default; `and` for the lab, `winter`). The economy compounds; see "The idle engine" in docs/act-2-design.md.
+- `pnpm metrics [--set ...]`: how each part plays as an idle game, by the bot: waits between purchases, income growth, what each purchase does. Compare a change against the spring's figures.
 - `pnpm shots`: screenshots to shots/. Look at them after any visual change.
 - `pnpm dev`: serve on http://127.0.0.1:5173/.
 
@@ -27,7 +28,7 @@ prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
 - Economy changes: try them with `pnpm pace --set ...` first, then put the values into
   src/core.ts, then `pnpm pace --write-baseline` and paste `pnpm pace --snap` output into
   src/playtest.ts. Say in the commit how the milestone times moved.
-- The save key `gradient-proto-v11` and the state field `v: 11` (src/main.ts, src/core.ts
+- The save key `gradient-proto-v13` and the state field `v: 13` (src/main.ts, src/core.ts
   `State` and `fresh()`) go up together whenever the state shape changes.
 - TypeScript: erasable syntax only (no enum, namespace or parameter properties; `tsc` enforces
   it), import local files with their `.ts` extension, and `import type` for types.

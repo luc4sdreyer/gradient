@@ -260,3 +260,44 @@ The longest gaps without a one-time purchase are 3:28 (VAX to backprop) and 3:19
 
 - With undergraduates, the late problems solve themselves within seconds of opening; what they offer is a higher value per sample and a new set of cheap units.
 - The L still opens slightly below the island's output (the bot's Insight per second goes from 20 to 19). It is part of the loop Lucas asked to keep, so it is left alone.
+
+## The idle winter (round 18)
+
+Lucas asked for the bot's player metrics across the game (`pnpm metrics`), then for the winter to get the spring's idle economy (docs/act-2-design.md, "The idle engine"). Acts 0–1 stay as they are: there the player is still learning, and placing the line well is its own reward.
+
+### What the metrics showed
+
+Measured by the attentive bot, which buys the moment it can, so its waits are a lower bound:
+
+| | Act 0 | Act 1 ch. 1 | Act 1 ch. 2 | Act 1 ch. 3 | Winter before | Winter now | Spring |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Length | 27:51 | 14:46 | 14:41 | 13:57 | 20:53 | 20:59 | 35:02 |
+| Purchases a minute | 1.9 | 2.4 | 1.8 | 2.4 | 6.8 | 23 | 15.8 |
+| Wait between purchases: median | 21 s | 22 s | 27 s | 19 s | 6.4 s | 1.8 s | 2.6 s |
+| 90th percentile | 1:04 | 35 s | 39 s | 42 s | 14 s | 4.9 s | 7.9 s |
+| Longest | 2:40 | 1:47 | 1:56 | 1:18 | 49 s | 32 s | 36 s |
+| Time in waits over 30 s | 54% | 49% | 55% | 44% | 26% | 3% | 3% |
+| Longest wait between gates | 4:46 | 7:31 | 7:56 | 3:30 | 3:28 | 2:10 | 5:16 |
+| Income: orders of magnitude | 2.3 | 1.4 | 1.0 | 1.1 | 4.1 | 16.7 | 14.4 |
+| Time to double income | 3:43 | 3:10 | 4:13 | 3:41 | 1:32 | 23 s | 42 s |
+| Prices paid | 300 – 5e4 | 1.8e4 – 7.5e5 | 2.9e5 – 4.8e6 | 2.1e6 – 4e7 | 12 – 1.5e6 | 12 – 1.3e19 | 10 – 3.7e20 |
+
+The old winter grew income 4 orders of magnitude where the spring grows 14 to 17, and spent a quarter of its time in waits of over 30 seconds. The lab is slower still, by design: Fire and the line are the game there.
+
+### What changed
+
+The loop is the same (units → accuracy → Insight, problems bought and solved by streak, the research chain to backprop); the economy around it follows the spring's three layers.
+
+- **Producers.** Undergraduates go on sale once XOR is solved (was Werbos), from 15 Insight. Random units still cost ×1.3 each, but each problem's first unit is priced against the economy when it opens: 12, 40, 8,000, 250 million and 3 trillion.
+- **A repeatable multiplier.** The night shift: the mainframe runs ×2 as fast a level, at ×10 the price (from 60).
+- **Gates of ×5 or more.** Each semiconductor upgrade runs the mainframe ×5 (was ×2). Linnainmaa and Werbos multiply Insight per sample ×5 on top of what they do; each solved winter problem ×3 (was ×1.1).
+- **Two papers:** Hopfield networks (1982, ×10, after the Altair) and Boltzmann machines (1985, ×10, after Two islands): the field's slow return before backprop.
+- **A milestone for the producer.** The mainframe's multipliers outgrow the undergraduates within five minutes (they fire 58% of the samples at 74:00, 5% at 78:00). Terminals for the undergraduates, on sale at 100 of them, make them fire at the mainframe's speed, chips and night shift included, so from then on they fire about three quarters of the samples (77% at 83:00, 76% at 92:00).
+- **Prices tuned in timeline order** with `pnpm tune --from winter`, to the old winter's minutes (island 1:54, Linnainmaa 3:15, L 4:33, Werbos 6:30, 1103 7:00, terminals 8:00, 4004 9:00, Stripes 10:54, Altair 12:42, Hopfield 14:30, Two islands 16:00, VAX 17:24, Boltzmann 19:00, backprop 20:54): from 2,100 for the island to 1.3e19 for backprop.
+
+The spring's Insight still starts from 0, so nothing after the winter moved (6 s later throughout). The novice's winter takes 21:24 (was 21:59).
+
+### What to watch in playtest
+
+- Whether the units loop survives: later problems open with cheap units that climb steeply, but the bot still maxes the last three problems at 40.
+- Whether the night shift's ×2 reads as "the number got bigger" or as clutter beside the chips.

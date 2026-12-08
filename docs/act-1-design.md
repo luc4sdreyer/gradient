@@ -147,13 +147,44 @@ The design above is in the prototype as written. Where building it needed a choi
 
 Each Hype point raises an overlap target by 0.2 points (up to the cap) and stretches every hold by 3%. Deadlines are 5 to 8 minutes. A miss costs 1 Hype and restarts the same review.
 
-**Hype** multiplies signal by 1 + Hype/10. Press upgrades go on sale one at a time after review 5, so their order is the table's. Once the briefing is bought and all nine reviews are passed, "The final review: XOR" goes on sale and starts the demonstration. The demonstration closes any open review and drains Hype along with signal.
+**Hype** multiplies signal by 1.1 for each point (1 + Hype/10 before round 19). Press upgrades go on sale one at a time after review 5, so their order is the table's. Once the briefing is bought and all nine reviews are passed, "The final review: XOR" goes on sale and starts the demonstration. The demonstration closes any open review and drains Hype along with signal.
 
 **The dataset chooser** shows only where you earn: Drift and the overlapping datasets. A review's clean dataset is reached with the review's Go to button. Act 0 has no chooser at all (decision log, round 8).
 
-**Prices.** Noisy blobs 160K, Widrow–Hoff 750K, Hydrophone contacts 1.75M, Radar clutter 4.8M, press upgrades 2M to 40M.
+**Prices.** Since round 19 (below) the lab is an idle economy and every price was re-tuned: Noisy blobs 17 quadrillion (1.7e16), Widrow–Hoff 6e18, Hydrophone contacts 2.7e20, Radar clutter 2.2e22, press upgrades 2e23 to 1.9e25.
 
-**Pacing (bot).** The perceptron arrives at 27:51 and the demonstration at 71:14, so Act 1 lasts 43 minutes: about 15 for chapter 1, 15 for chapter 2 and 14 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 43 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
+**Pacing (bot), before round 19; the milestones barely moved since.** The perceptron arrives at 27:51 and the demonstration at 71:14, so Act 1 lasts 43 minutes: about 15 for chapter 1, 15 for chapter 2 and 14 for chapter 3, which speeds up as Hype multiplies income. The novice profile takes 43 minutes, not the target 60. The act is gated by prices, and neither bot misses a review, so a novice is barely slower. Real players will show whether the reviews and the dial slow them down. If not, the press prices are the dial to turn.
+
+## The idle lab (round 19)
+
+Lucas asked for the winter's treatment in Acts 0 and 1, more aggressively: get players hooked and overwhelm them with upgrades, with the first long wait somewhere between 30 and 60 minutes, then pull back a little so they chase it. `pnpm metrics`, by the attentive bot (a lower bound on waits):
+
+| | Act 0 | Act 1 ch. 1 | Act 1 ch. 2 | Act 1 ch. 3 | Winter | Spring |
+| --- | --- | --- | --- | --- | --- | --- |
+| Purchases a minute, before → now | 1.9 → 13.4 | 2.4 → 11.6 | 1.8 → 9.3 | 2.4 → 6.4 | 23 | 15.8 |
+| Median wait | 21 s → 3.5 s | 22 s → 3.4 s | 27 s → 4.9 s | 19 s → 8.2 s | 1.8 s | 2.6 s |
+| Longest wait | 2:40 → 38 s | 1:47 → 42 s | 1:56 → 37 s | 1:18 → 1:01 | 32 s | 36 s |
+| Time in waits over 30 s | 54% → 2% | 49% → 8% | 55% → 9% | 44% → 11% | 3% | 3% |
+| Income growth, orders of magnitude | 2.3 → 11.1 | 1.4 → 4.8 | 1.0 → 4.2 | 1.1 → 2.5 | 16.8 | 14.4 |
+
+The shape: Act 0 and chapter 1 are as dense as the spring; chapter 2 eases off; chapter 3 is the pull-back, where reviews on the clean, low-paying datasets hold income down and the press upgrades are the chase. The first wait over 45 seconds comes at about 61 minutes.
+
+What changed:
+
+- **Producers.** Photocells cost 25, ×1.08 a level (were 300, ×1.1): the first comes as AND is solved, and about 13 purchases a minute follow.
+- **Repeatable multipliers, ×2 a level.** Amplifiers ×2 signal (were ×1.25), price ×15 a level; patch panels ×2 photocell speed (were ×1.6), from 5e13, ×15 a level. A solved problem multiplies signal ×2 (was ×1.1).
+- **One-time multipliers, ×5 each** (`LAB_TECH`), the machines and papers of the period, each on sale as the story reaches it: Colossus (1944), ENIAC (1946) and the transistor (1947) speed up photocells; Shannon's information theory and Wiener's Cybernetics (1948) and Turing's 1950 paper multiply signal. In Act 1: the IBM 704 and the IBM 7090 (photocells), the Office of Naval Research contract, the memistor (1960) and MADALINE (1962) (signal). With the problems, Hebb and the perceptron, Act 0 has a gate about every 2 minutes. The Mark I Perceptron is deliberately absent: its hardware was rejected as Act 1 content (above).
+- **Hype** multiplies signal ×1.1 a point, so each press upgrade is a visible jump (+5 Hype is ×1.6).
+- **Reviews pay in seconds of income**: 60 to 120 seconds of what the photocells earn on the review's dataset at full accuracy, so a pass is a burst of buying at any scale. **A probe** costs 4 samples' worth of signal (the dataset's value times the lab's multipliers), so it stays a choice as signal grows.
+- **Prices** were tuned to the old timeline with `pnpm tune --from and`: one-time prices from 2,000 (Colossus) to 1.9e25 (the Congressional briefing). Signal peaks near 1e25 before the demonstration drains it.
+
+Milestones: Act 1 completes at 72:12 (was 72:14), and everything after it is unchanged to within seconds (Checkerboard proved at 128:38). The novice profile is faster than before, since compounding rewards it too: the perceptron at 33:16 (was 36:48), Act 1 complete at 77:36 (was 80:57).
+
+To watch in playtest:
+
+- **The opening.** Round 7 slowed the opening so photocells would not outrun the player's grasp of the line. Problems are still priced to about 4 minutes each, and photocells fire blind, so a wrong line still costs; but the first photocell now comes at 0:12. If new players skim past the line, raise the photocell's base price.
+- **Losses at scale.** Buying a new hidden problem puts hundreds of photocells on a line that doesn't fit yet, so signal can drain fast until the line is placed.
+- **Chapter 3's pull-back** may feel like a stall rather than a chase. The dials are the press prices and Hype's ×1.1.
 
 **Invented content.** The press upgrades' log lines and the demonstration's per-claim beats are written for the game. The dataset names are placeholders. The history in the sources below is still unchecked.
 
