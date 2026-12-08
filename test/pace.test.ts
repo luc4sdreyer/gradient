@@ -16,11 +16,11 @@ test('pacing matches the baseline (see `pnpm pace` for the differences)', () => 
 });
 
 test('Jump to presets match the levels the bot had at each stage (`pnpm pace --snap`)', () => {
-  const lv = (o: BotRun['snap'][string] | undefined) => (o ? [o.cell, o.gain, o.patch] : undefined);
+  const lv = (o: BotRun['snap'][string] | undefined) => (o ? [o.cell, o.gain, o.patch, o.x] : undefined);
   const at = {
     or: run.snap.p_or, nand: run.snap.p_nand, cloud: run.snap.p_cloud, gap: run.snap.p_gap,
     drift: run.snap.p_drift, hebb: run.snap.hebb, ptron: run.snap.ptron, noisy: run.snap.noisy,
-    rival: run.snap.lms, promise: run.snap.pr_open, demo: run.snap.xor, after: run.levels,
+    rival: run.snap.lms, promise: run.snap.pr_open, demo: run.snap.xor, after: { ...run.levels, x: C.LAB_TECH.length, income: 0 },
   };
   assert.deepEqual(SNAP, Object.fromEntries(Object.entries(at).map(([k, v]) => [k, lv(v)])));
 });
@@ -48,6 +48,19 @@ test('spring presets hold the levels and research the bot had when it bought eac
     const research = (has: (id: C.OnceId) => boolean) =>
       C.UP.filter(u => u.once && u.phase === 'spring' && !u.ds && has(u.id)).map(u => u.id).sort();
     assert.deepEqual(research(id => !!s.has[id]), research(id => (run.marks[id] ?? Infinity) <= t), st);
-    for (const id of ['ws', 'data', 'gs', 'pd'] as const) assert.equal(s.lv[id], run.springAt[`p_${st}`]![id], `${st}: ${id}`);
+    for (const id of ['ws', 'data', 'gs', 'pd'] as const) assert.equal(s.lv[id], run.stageAt[`p_${st}`]![id], `${st}: ${id}`);
+    assert.equal(s.hired, run.stageAt[`p_${st}`]!.hired, `${st}: students ever enrolled`);
+    assert.equal(s.enrolled.length, s.lv.gs, `${st}: one enrolment time per student`);
+  }
+});
+
+test('winter presets hold the undergraduates, night shifts and random units the bot had at each stage', () => {
+  for (const [st, id, prev] of [['island', 'p_island', 'xor'], ['ell', 'p_ell', 'island'], ['stripes', 'p_stripes', 'ell'], ['twin', 'p_twin', 'stripes'], ['backprop', 'r_rumel', 'twin']] as const) {
+    const s = jumpState(st, { log: [], run: 1 });
+    for (const lv of ['ug', 'night'] as const) assert.equal(s.lv[lv], run.stageAt[id]![lv], `${st}: ${lv}`);
+    assert.equal(s.nets[prev]!.h.length, run.wunits[prev], `${st}: ${prev}'s units`);
+    const t = run.marks[id]!, bought = (has: (u: C.OnceId) => boolean) =>
+      C.UP.filter(u => u.once && u.phase === 'winter' && !u.ds && u.id !== 'r_rumel' && has(u.id)).map(u => u.id).sort();
+    assert.deepEqual(bought(u => !!s.has[u]), bought(u => (run.marks[u] ?? Infinity) < t), `${st}: upgrades`);
   }
 });

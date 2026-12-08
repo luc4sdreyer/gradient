@@ -23,8 +23,9 @@ import type * as Core from '../src/core.ts';
 import type { LevelId, SpringId, State, Weights, WinterId } from '../src/core.ts';
 
 type CoreModule = typeof Core;
-/** the lab's levels, which the Jump to presets copy */
-type Levels = Record<'cell' | 'gain' | 'patch', number>;
+/** the lab's levels, how many of its one-time multipliers (LAB_TECH, bought in order) are owned,
+    and its income a second at full accuracy, which the Jump to presets copy */
+type Levels = Record<'cell' | 'gain' | 'patch' | 'x' | 'income', number>;
 
 export interface BotRun {
   /** milestone → game seconds, in the order reached */
@@ -48,8 +49,9 @@ export interface BotRun {
   finished: boolean;
   /** game seconds of every purchase in the spring */
   buys: number[];
-  /** spring levels when each spring problem was bought, for the Jump to presets */
-  springAt: Record<string, Record<LevelId, number>>;
+  /** levels (and students ever enrolled) when each winter and spring problem (and backprop) was
+      bought, for the Jump to presets */
+  stageAt: Record<string, Record<LevelId | 'hired', number>>;
   state: State;
 }
 
@@ -95,13 +97,14 @@ export const planLr = (s: State, d: SpringId): number => {
   return s.has.t_mom && s.has.t_batch ? p.both : s.has.t_mom ? p.mom : s.has.t_batch ? p.batch : p.lr;
 };
 
-/** Plays one run from state `s` with core `C`. Returns milestones (game seconds) and end state. */
-export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive): BotRun {
+/** Plays one run from state `s` with core `C`, stopping early once milestone `until` is reached or
+    at game time `stopAt`. Returns milestones (game seconds) and end state. */
+export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attentive, until?: string, stopAt = Infinity): BotRun {
   const rnd = C.rng(4242);
   const marks: Record<string, number> = {}, probes: Record<string, number> = {}, snap: Record<string, Levels> = {};
   const insightAt: Record<string, number> = {}, incomeAt: Record<string, number> = {};
   let ca = 0, since = 0, cur: string | null = null, fitT = 0, probeT = 0, stuck = 0, finished = false;
-  const buys: number[] = [], springAt: Record<string, Record<LevelId, number>> = {};
+  const buys: number[] = [], stageAt: Record<string, Record<LevelId | 'hired', number>> = {};
   const misses: number[] = [];
   /* tuning the dial, per dataset: the rate being tried, the average accuracy seen at each rate tried,
      and the accuracy summed over the current trial; settled once neither neighbour of the best is better */
@@ -144,6 +147,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
   };
 
   for (let step = 0; step < MAX_STEPS; step++) {
+    if ((until && marks[until] !== undefined) || s.t > stopAt) break;
     if (s.ds !== cur) { cur = s.ds; since = 0; }
     since += DT;
 
@@ -237,14 +241,13 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     const vis = C.UP.filter(u => C.visible(s, u));
     const once = vis.filter(u => u.once).sort((a, b) => a.base - b.base)[0];
     for (let g = 0; g < 50; g++) {
-      if (once && s[once.cur] >= C.cost(s, once)) {
+      if (once && C.funds(s, once) >= C.cost(s, once)) {
+        const was = s.phase;
         C.buy(s, once.id);
         marks[once.id] = s.t;
-        if (s.phase === 'spring') {
-          buys.push(s.t);
-          if (once.once && once.ds) springAt[once.id] = { ...s.lv };
-        }
-        snap[once.id] ??= { cell: s.lv.cell, gain: s.lv.gain, patch: s.lv.patch };
+        if (was !== 'lab' && once.once && (once.ds || once.id === 'r_rumel')) stageAt[once.id] = { ...s.lv, hired: s.hired };
+        if (s.phase === 'spring') buys.push(s.t);
+        snap[once.id] ??= { cell: s.lv.cell, gain: s.lv.gain, patch: s.lv.patch, x: C.LAB_TECH.filter(x => s.has[x[0]]).length, income: C.rate(s) * C.DS[s.ds].val * C.labMult(s) };
         if (once.cur === 'insight') insightAt[once.id] = s.insight;
         if (s.phase === 'winter') {
           const a = C.accuracy(s);
@@ -252,17 +255,23 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
         }
         break;
       }
-      const rep = vis.filter(u => !u.once).sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
+      // postdocs cost graduate students, not Insight: every student who can graduate does
+      while (vis.some(u => u.id === 'pd') && C.buy(s, 'pd')) {
+        buys.push(s.t);
+        if ([1, 10, 25, 50, 100, 200].includes(s.lv.pd)) marks['pd' + s.lv.pd] ??= s.t;
+      }
+      const rep = vis.filter(u => !u.once && u.cur !== 'grads').sort((a, b) => C.cost(s, a) - C.cost(s, b))[0];
       if (!rep) break;
       const c = C.cost(s, rep);
-      if (s[rep.cur] >= c && (!once || c < 0.35 * C.cost(s, once))) {
+      if (C.funds(s, rep) >= c && (!once || c < 0.35 * C.cost(s, once))) {
         C.buy(s, rep.id);
         if (s.phase === 'spring') buys.push(s.t);
         if (rep.id === 'cell' && s.lv.cell === 1) marks.cell1 = s.t;
-        // spring repeatables: every workstation and data level, students and postdocs at 1, 10, 25, 50, 100
-        const lv = s.lv[rep.id];
+        // spring repeatables: every workstation and data level, students enrolled (ever) at 1, 10, 25, 50, 100
+        const lv = rep.id === 'gs' ? s.hired : s.lv[rep.id as LevelId];
         if (rep.id === 'ws' || rep.id === 'data' || ((rep.id === 'gs' || rep.id === 'pd') && [1, 10, 25, 50, 100, 200].includes(lv))) marks[rep.id + lv] ??= s.t;
-        if (rep.id === 'ug' && [1, 10, 20].includes(lv)) marks['ug' + lv] ??= s.t;
+        if (rep.id === 'ug' && [1, 10, 20, 50, 100].includes(lv)) marks['ug' + lv] ??= s.t;
+        if (rep.id === 'night') marks['night' + lv] ??= s.t;
       }
       else break;
     }
@@ -282,7 +291,7 @@ export function runBot(C: CoreModule, s: State, play: Profile = PROFILES.attenti
     thawed: s.thawed,
     finished,
     buys,
-    springAt,
+    stageAt,
     state: s,
   };
 }
@@ -302,7 +311,12 @@ const NAMES: Record<string, string> = {
   xor: 'Navy demonstration starts', wall: 'Act 1 complete', enter: 'Winter entered',
   solve_xor: 'XOR solved (winter)', p_island: 'Island bought', solve_island: 'Island solved',
   r_linn: 'Linnainmaa (1970)', p_ell: 'L bought', solve_ell: 'L solved', r_werbos: 'Werbos (1974)',
-  ug1: 'Undergraduate 1', ug10: 'Undergraduate 10', ug20: 'Undergraduate 20', c_dram: 'Semiconductor memory (1970)', c_4004: 'Microprocessor (1971)',
+  ug1: 'Undergraduate 1', ug10: 'Undergraduates 10', ug20: 'Undergraduates 20', ug50: 'Undergraduates 50', ug100: 'Undergraduates 100',
+  x_colossus: 'Colossus (1944)', x_eniac: 'ENIAC (1946)', x_trans: 'The transistor (1947)', x_shannon: 'Shannon (1948)',
+  x_wiener: 'Cybernetics (1948)', x_turing: 'Turing (1950)', x_704: 'IBM 704', x_onr: 'Naval Research contract',
+  x_7090: 'IBM 7090 (1959)', x_memistor: 'The memistor (1960)', x_madaline: 'MADALINE (1962)',
+  w_ta: 'Undergraduate terminals', r_hop: 'Hopfield networks (1982)', r_boltz: 'Boltzmann machines (1985)',
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`night${i + 1}`, `Night shift ${i + 1}`])), c_dram: 'Semiconductor memory (1970)', c_4004: 'Microprocessor (1971)',
   c_altair: 'Altair 8800 (1975)', c_vax: 'VAX-11/780 (1977)', p_stripes: 'Stripes bought', solve_stripes: 'Stripes solved',
   p_twin: 'Two islands bought', solve_twin: 'Two islands solved',
   r_rumel: 'Backprop (1986)', thaw: 'Backprop learns XOR',

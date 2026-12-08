@@ -141,12 +141,16 @@ describe('hidden labels and probing (round 5)', () => {
     assert.ok(s.signal > 0, 'photocells still earn');
   });
 
-  test('a probe costs 4× the dataset value, reveals one label, and is refused when unaffordable', () => {
-    const s = withProblem('cloud', { signal: 100 });
+  test('a probe costs 4 samples’ worth of signal, reveals one label, and is refused when unaffordable', () => {
+    const s = withProblem('cloud');
     const cost = C.probeCost(s);
-    assert.equal(cost, Math.ceil(4 * C.DS.cloud.val));
+    assert.equal(cost, Math.ceil(4 * C.DS.cloud.val * C.labMult(s)));
+    s.lv.gain = 2;
+    assert.ok(C.probeCost(s) > 3 * cost, 'and grows with the multipliers, so it stays a choice');
+    s.lv.gain = 0;
+    s.signal = cost + 100;
     assert.equal(C.probe(s, 3), true);
-    assert.equal(s.signal, 100 - cost);
+    assert.equal(s.signal, 100);
     assert.equal(C.known(s, 3), true);
     assert.equal(C.probe(s, 3), false, 'already known');
     s.signal = cost - 1;
@@ -220,7 +224,7 @@ describe('purchases', () => {
 
   test('the Hebbian rule needs Drift solved; the perceptron needs Hebb', () => {
     const s = C.fresh();
-    s.signal = 1e9;
+    s.signal = 1e30;
     assert.equal(C.buy(s, 'ptron'), false);
     assert.equal(C.buy(s, 'hebb'), false);
     s.solved.drift = true;
@@ -229,6 +233,38 @@ describe('purchases', () => {
     assert.equal(C.buy(s, 'ptron'), true);
     assert.equal(C.rule(s), 2);
     assert.equal(C.act(s), 1);
+  });
+});
+
+describe('the lab’s idle economy (round 19)', () => {
+  test('one-time multipliers: each ×5 photocell speed or signal, on sale as the story reaches it', () => {
+    const s = C.fresh();
+    s.signal = 1e30;
+    s.lv.cell = 10;
+    const colossus = C.UP.find(u => u.id === 'x_colossus')!;
+    assert.equal(C.visible(s, colossus), false);
+    s.solved.and = true;
+    assert.equal(C.visible(s, colossus), true);
+    const r = C.rate(s), v = C.value(s);
+    assert.equal(C.buy(s, 'x_colossus'), true);
+    assert.ok(Math.abs(C.rate(s) - C.K.LAB * r) < 1e-9 * r, 'Colossus: photocells ×5');
+    assert.equal(C.value(s), v);
+    s.solved.cloud = true;
+    const v2 = C.value(s);
+    assert.equal(C.buy(s, 'x_shannon'), true);
+    assert.ok(Math.abs(C.value(s) - C.K.LAB * v2) < 1e-9 * v2, 'Shannon: signal ×5');
+    assert.ok(C.K.LAB >= 5);
+  });
+
+  test('repeatables are about ×2 a level, a solved problem ×2, and the one-time prices rise in story order', () => {
+    assert.ok(C.K.GAIN >= 2 && C.K.PATCH >= 2 && C.K.PROOF >= 2);
+    const s = C.fresh();
+    const v = C.value(s);
+    s.solved.and = true;
+    assert.ok(Math.abs(C.value(s) - C.K.PROOF * v) < 1e-9);
+    // the bot buys them in this order, and the Jump to presets rely on it
+    const prices = C.LAB_TECH.map(x => C.UP.find(u => u.id === x[0])!.base);
+    assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
   });
 });
 
@@ -458,15 +494,19 @@ describe('Act 1: Navy reviews and Hype', () => {
     assert.ok(Math.abs(s.review!.held - 6) < 1e-6, 'paused on other datasets');
   });
 
-  test('passing pays signal times the Hype multiplier, adds Hype, and opens the next review when it is ready', () => {
+  test('passing pays a minute or more of the photocells’ earnings, adds Hype, and opens the next review when it is ready', () => {
     const s = fresh1();
     C.tick(s, 0.1, rnd());
     s.w = bestLine('gap');
     s.hype = 5;
+    s.lv.cell = 10;
     s.review!.held = s.review!.need - 0.05;
+    const pay = C.reviewPay(s, C.REVIEWS[0]!);
+    assert.ok(Math.abs(pay - C.REVIEWS[0]!.pay * C.rate(s) * C.DS.gap.val * C.labMult(s)) < 1e-6 * pay);
+    assert.ok(C.REVIEWS.every(r => r.pay >= 60), 'every review pays at least a minute');
     const before = s.signal, ev = C.tick(s, 0.1, rnd());
     assert.deepEqual(ev, ['passed']);
-    assert.ok(Math.abs(s.signal - before - C.REVIEWS[0]!.pay * 1.5) < 1e-6);
+    assert.ok(Math.abs(s.signal - before - pay) < 0.02 * pay, 'the pay, and a tenth of a second of photocells');
     assert.equal(s.hype, 6);
     assert.equal(s.reviews, 1);
     assert.equal(s.review, null);
@@ -493,7 +533,8 @@ describe('Act 1: Navy reviews and Hype', () => {
     const s = act1('noisy');
     const v = C.value(s);
     s.hype = 10;
-    assert.ok(Math.abs(C.value(s) - 2 * v) < 1e-9);
+    assert.ok(Math.abs(C.value(s) - C.K.HYPE ** 10 * v) < 1e-9 * v, 'each Hype point multiplies signal');
+    assert.ok(C.K.HYPE > 1);
     const hydro = C.REVIEWS.findIndex(r => r.ds === 'hydro'), spec = C.REVIEWS[hydro]!;
     assert.ok(Math.abs(C.openReview(s, hydro).target - Math.min(spec.cap!, spec.target + 10 * C.K.HYPE_TARGET)) < 1e-9);
     s.hype = 1000;
@@ -504,7 +545,7 @@ describe('Act 1: Navy reviews and Hype', () => {
   });
 
   test('press upgrades go on sale in order after Review 5, each adding its Hype', () => {
-    const s = act1('radar', { reviews: 4, signal: 1e9 });
+    const s = act1('radar', { reviews: 4, signal: 1e30 });
     assert.equal(C.visible(s, C.UP.find(u => u.id === 'pr_open')!), false);
     s.reviews = 5;
     let hype = s.hype;
@@ -645,7 +686,7 @@ describe('the winter: a phase change, not a reset', () => {
 
   test('accuracy climbs as units are bought, never dipping: 95% within 16 units on the first three problems, 30 on the last two', () => {
     const s = winterAll();
-    s.insight = 1e12;
+    s.insight = 1e30;
     const within: Record<WinterId, number> = { xor: 16, island: 16, ell: 16, stripes: 30, twin: 30 };
     for (const id of C.WINTER_LADDER) {
       C.choose(s, id);
@@ -729,19 +770,19 @@ describe('the winter: a phase change, not a reset', () => {
   test('the research chain is paid in Insight and follows the problems', () => {
     const s = inWinter();
     s.signal = 1e12;
-    s.insight = 1e6;
+    s.insight = 1e30;
     const buyable = () => C.UP.filter(u => C.visible(s, u) && u.id !== 'unit').map(u => u.id).sort();
     assert.deepEqual(buyable(), []);
     s.solved.xor = true;
-    assert.deepEqual(buyable(), ['p_island', 'r_linn']);
+    assert.deepEqual(buyable(), ['night', 'p_island', 'r_linn', 'ug']);
     assert.equal(C.buy(s, 'r_linn'), true);
     assert.equal(s.signal, 1e12, 'signal is not spent');
-    assert.equal(s.insight, 1e6 - C.UP.find(u => u.id === 'r_linn')!.base);
+    assert.equal(s.insight, 1e30 - C.UP.find(u => u.id === 'r_linn')!.base);
     assert.equal(C.buy(s, 'r_werbos'), false, 'needs the island solved');
     C.buy(s, 'p_island');
     assert.equal(s.ds, 'island');
     s.solved.island = true;
-    assert.deepEqual(buyable(), ['p_ell', 'r_werbos']);
+    assert.deepEqual(buyable(), ['night', 'p_ell', 'r_werbos', 'ug']);
     C.buy(s, 'r_werbos');
     C.buy(s, 'p_ell');
     s.solved.ell = true;
@@ -756,18 +797,17 @@ describe('the winter: a phase change, not a reset', () => {
     assert.equal(C.buy(s, 'r_rumel'), false, 'unaffordable');
   });
 
-  test('undergraduates fire for you after Werbos: income, and samples that count toward your streak', () => {
+  test('undergraduates fire for you once XOR is solved: income, and samples that count toward your streak', () => {
     const s = winterAll();
     const ug = C.UP.find(u => u.id === 'ug')!;
-    assert.equal(C.visible(s, ug), false, 'not before Werbos');
-    s.has.r_werbos = true;
+    assert.equal(C.visible(s, ug), false, 'not before XOR is solved');
+    s.solved.xor = true;
     s.insight = 1e9;
     for (let k = 0; k < 10; k++) C.buy(s, 'ug');
     assert.equal(C.hands(s), 10 * C.K.UG);
     C.buy(s, 'unit');
     for (let k = 0; k < 10; k++) C.buy(s, 'unit');
     settle(s);
-    s.solved.xor = true; // so reaching 30 doesn't solve it and reset the streak
     s.streak = 0;
     const r = rnd();
     for (let k = 0; k < 30; k++) C.tick(s, 0.1, r);
@@ -777,10 +817,55 @@ describe('the winter: a phase change, not a reset', () => {
     assert.ok(s.insight - was > 60 * C.rate(s) * 0.5 * C.value(s), 'they work while you are away too');
   });
 
-  test('the semiconductor upgrades come in order, each doubling the mainframe', () => {
+  test('terminals go on sale with the hundredth undergraduate: they then fire at the mainframe\'s speed', () => {
+    const s = winterAll();
+    s.solved.xor = true;
+    s.insight = 1e30;
+    s.has.c_dram = true;
+    const ta = C.UP.find(u => u.id === 'w_ta')!;
+    for (let k = 0; k < C.K.TA_AT - 1; k++) C.buy(s, 'ug');
+    assert.equal(C.visible(s, ta), false);
+    C.buy(s, 'ug');
+    C.buy(s, 'night');
+    assert.equal(C.visible(s, ta), true);
+    const was = C.hands(s);
+    assert.equal(C.buy(s, 'w_ta'), true);
+    assert.equal(C.hands(s), was * C.mainframeMult(s));
+    assert.equal(C.mainframeMult(s), C.K.CHIP * C.K.NIGHT);
+  });
+
+  test('the night shift doubles the mainframe a level; Hopfield and Boltzmann follow the machines and problems', () => {
+    const s = winterAll();
+    s.solved.xor = true;
+    s.insight = 1e30;
+    const base = C.rate(s);
+    C.buy(s, 'night');
+    C.buy(s, 'night');
+    assert.equal(C.rate(s), base * C.K.NIGHT ** 2);
+    assert.equal(C.buy(s, 'r_hop'), false, 'needs the Altair');
+    s.has.c_altair = true;
+    const v = C.value(s);
+    assert.equal(C.buy(s, 'r_hop'), true);
+    assert.equal(C.value(s), v * C.WINTER_X.r_hop!);
+    assert.equal(C.buy(s, 'r_boltz'), false, 'needs Two islands solved');
+    s.solved.twin = true;
+    assert.equal(C.buy(s, 'r_boltz'), true);
+  });
+
+  test('every winter one-time upgrade multiplies income by at least ×5: Insight per sample, the mainframe or the undergraduates', () => {
+    const chips: string[] = C.CHIPS.map(c => c[0]);
+    for (const u of C.UP.filter(u => u.phase === 'winter' && u.once && !u.ds && u.id !== 'r_rumel')) {
+      if (u.id === 'w_ta') continue; // multiplies undergraduates by the mainframe's speed-up, ×5 from the first chip
+      const x = chips.includes(u.id) ? C.K.CHIP : C.WINTER_X[u.id] ?? 1;
+      assert.ok(x >= 5, `${u.id} ×${x}`);
+    }
+    assert.ok(C.K.WPROOF >= 2.5, 'a solved problem multiplies too');
+  });
+
+  test('the semiconductor upgrades come in order, each speeding up the mainframe', () => {
     const s = winterAll();
     Object.assign(s.solved, { xor: true, island: true });
-    s.insight = 1e9;
+    s.insight = 1e30;
     const base = C.rate(s), chips = C.CHIPS.map(c => c[0]);
     assert.equal(C.buy(s, 'c_dram'), false, 'not before Werbos');
     s.has.r_werbos = true;
@@ -794,7 +879,7 @@ describe('the winter: a phase change, not a reset', () => {
     s.solved.stripes = true;
     assert.equal(C.buy(s, 'c_vax'), true);
     assert.ok(chips.every(c => s.has[c]));
-    assert.equal(C.rate(s), (base - 0) * 16 + C.K.STUDENT, 'the mainframe runs ×16, the student as before');
+    assert.equal(C.rate(s), base * C.K.CHIP ** 4 + C.K.STUDENT, 'the mainframe runs faster, the student as before');
   });
 
   test('opening a new late problem never lowers output: its starting network out-earns the last one at 95%', () => {
@@ -1081,7 +1166,7 @@ describe('Act 2, the spring: design, train, prove', () => {
     assert.ok(Math.abs(C.offline(s, 100) - rate * 100) < 1e-9);
   });
 
-  test('the spring sells problems, research, data, workstations, students and postdocs, in order, for Insight', () => {
+  test('the spring sells problems, research, data, workstations, students and postdocs, in order', () => {
     const s = C.fresh();
     Object.assign(s, { phase: 'spring', thawed: true, ds: 'xor', insight: 1e30, signal: 0 });
     const buyable = () => C.UP.filter(u => C.visible(s, u)).map(u => u.id).sort();
@@ -1163,12 +1248,13 @@ describe('Act 2, the spring: design, train, prove', () => {
     }
   });
 
-  test('the alumni network goes on sale at 200 graduate students and makes each one 100 times as productive', () => {
+  test('the alumni network goes on sale at 200 students ever enrolled and makes each student and postdoc 100 times as productive', () => {
     const s = spring('rings', { proved: { xor: 2 }, insight: 1e30 });
     const alumni = C.UP.find(u => u.id === 'alumni')!;
-    s.lv.gs = 199;
-    assert.equal(C.visible(s, alumni), false);
     s.lv.gs = 200;
+    s.hired = 199;
+    assert.equal(C.visible(s, alumni), false);
+    s.hired = 200;
     assert.equal(C.visible(s, alumni), true);
     const students = () => C.citeBase(s) - C.SPRING.xor.cite;
     assert.equal(students(), 200 * C.PRODUCERS.gs!);
@@ -1176,6 +1262,51 @@ describe('Act 2, the spring: design, train, prove', () => {
     assert.equal(students(), 200 * C.PRODUCERS.gs! * C.K.ALUMNI);
     s.lv.gs++;
     assert.equal(students(), 201 * C.PRODUCERS.gs! * C.K.ALUMNI, 'every student hired later counts 100 times too');
+    s.lv.pd = 3;
+    assert.equal(students(), (201 * C.PRODUCERS.gs! + 3 * C.PRODUCERS.pd!) * C.K.ALUMNI, 'postdocs are former students: they count 100 times too');
+  });
+
+  test('a postdoc costs a graduate student enrolled for 60 s, two once postdocs outnumber students, and never Insight', () => {
+    const s = spring('moons', { proved: { xor: 2, rings: 3 }, has: { p_rings: true, p_moons: true }, insight: 1e30 });
+    for (let i = 0; i < 3; i++) assert.equal(C.buy(s, 'gs'), true);
+    assert.deepEqual([s.lv.gs, s.hired, s.enrolled.length], [3, 3, 3]);
+    const pd = C.UP.find(u => u.id === 'pd')!;
+    assert.equal(C.visible(s, pd), true);
+    assert.equal(C.graduates(s), 0);
+    assert.equal(C.nextGraduate(s), C.K.GRAD);
+    assert.equal(C.buy(s, 'pd'), false, 'nobody has been enrolled for a minute');
+    s.t += C.K.GRAD - 1;
+    assert.equal(C.buy(s, 'gs'), true, 'a fourth student, a minute behind');
+    s.t += 1;
+    assert.equal(C.graduates(s), 3);
+    assert.equal(C.cost(s, pd), 1);
+    const insight = s.insight;
+    assert.equal(C.buy(s, 'pd'), true);
+    assert.equal(s.insight, insight, 'postdocs cost no Insight');
+    assert.deepEqual([s.lv.gs, s.lv.pd, s.hired], [3, 1, 4], 'the oldest student graduates; the hire count stays');
+    assert.equal(C.buy(s, 'pd'), true);
+    assert.deepEqual([s.lv.gs, s.lv.pd], [2, 2]);
+    assert.equal(C.cost(s, pd), 1, 'as many postdocs as students: still one');
+    assert.equal(C.buy(s, 'pd'), true);
+    assert.deepEqual([s.lv.gs, s.lv.pd], [1, 3]);
+    assert.equal(C.cost(s, pd), 2, 'more postdocs than students: one graduates, one drops out');
+    assert.equal(C.graduates(s), 0, 'the fourth student is not ready yet');
+    assert.equal(C.buy(s, 'pd'), false);
+    C.buy(s, 'gs');
+    s.t += C.K.GRAD;
+    assert.equal(C.graduates(s), 2);
+    assert.equal(C.buy(s, 'pd'), true);
+    assert.deepEqual([s.lv.gs, s.lv.pd], [0, 4]);
+    // the student's price follows students ever enrolled, so graduating them does not make them cheaper
+    const gs = C.UP.find(u => u.id === 'gs')!;
+    assert.equal(C.cost(s, gs), gs.base * (gs as C.RepeatUpgrade).rate ** 5);
+  });
+
+  test('time away counts toward graduation', () => {
+    const s = spring('moons', { proved: { xor: 2, rings: 3 }, has: { p_rings: true, p_moons: true }, insight: 1e30 });
+    C.buy(s, 'gs');
+    C.offline(s, C.K.GRAD);
+    assert.equal(C.graduates(s), 1);
   });
 
   test('early stopping rests a run that holds its target, and only then', () => {

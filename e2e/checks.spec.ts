@@ -89,17 +89,18 @@ test('dragging the handle moves the line without turning it; the ring turns it, 
   expect(u2.n[0] * hc1[0] + u2.n[1] * hc1[1] + u2.b).toBeCloseTo(0, 2);
 });
 
-test('clicking grey points probes them for 4× the dataset value each', async ({ page }) => {
+test('clicking grey points probes them for 4 samples’ worth of signal each', async ({ page }) => {
   await jump(page, 'cloud');
-  await setState(page, { signal: 10000, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, unit: 0, ug: 0, gs: 0, pd: 0 } });
+  await setState(page, { signal: 1e6, lv: { cell: 0, gain: 2, patch: 0, ws: 0, data: 0, unit: 0, ug: 0, night: 0, gs: 0, pd: 0 } });
   const px = await plot(page);
   const seen = (s: { seen: { cloud?: object } }) => Object.keys(s.seen.cloud ?? {}).length;
-  const before = await state(page);
+  const before = await state(page), cost = await page.evaluate(() => window.gradient.core.probeCost(window.gradient.state));
+  expect(cost).toBe(Math.ceil(4 * C.DS.cloud.val * C.labMult(before)));
   for (const p of C.DATA.cloud.slice(0, 40)) await page.mouse.click(...px(p.x, p.y));
   const after = await state(page);
   const probes = seen(after) - seen(before);
   expect(probes).toBeGreaterThan(20);
-  expect(before.signal - after.signal).toBeCloseTo(probes * Math.ceil(4 * C.DS.cloud.val), 6);
+  expect(before.signal - after.signal).toBeCloseTo(probes * cost, 6);
   await expect(page.locator('#acclab')).toHaveText(`Accuracy on the ${seen(after)} labels you have seen`);
 });
 
@@ -169,7 +170,7 @@ test('the Navy demonstration locks the lab, drains signal, ends Act 1 on a card,
 test('Act 0 has no dataset chooser: buying a problem switches to it', async ({ page }) => {
   await jump(page, 'cloud');
   await expect(page.locator('[data-d]')).toHaveCount(0);
-  await setState(page, { signal: 1e6, solved: { ...(await state(page)).solved, cloud: true } });
+  await setState(page, { signal: 1e30, solved: { ...(await state(page)).solved, cloud: true } });
   await page.click('[data-u="p_gap"]');
   expect((await state(page)).ds).toBe('gap');
   await expect(page.locator('[data-d]')).toHaveCount(0);
@@ -217,14 +218,14 @@ test('Act 1: Widrow–Hoff adds a rule switch and a learning-rate dial with a li
 test('Act 1: the promise puts press upgrades on sale, each adding Hype; the final review needs the briefing and every review', async ({ page }) => {
   await jump(page, 'promise');
   await expect(page.locator('#hype')).toHaveText('5');
-  await setState(page, { signal: 1e9 });
+  await setState(page, { signal: 1e30 });
   for (const [id, , h] of C.PRESS) {
     const before = (await state(page)).hype;
     await page.click(`[data-u="${id}"]`);
     expect((await state(page)).hype).toBe(before + h);
   }
   await expect(page.locator('#hype')).toHaveText('30');
-  await expect(page.locator('#hypex')).toHaveText('×4.0 signal');
+  await expect(page.locator('#hypex')).toHaveText(`×${(C.K.HYPE ** 30).toFixed(1)} signal`);
   // the final review waits for the Navy reviews still to come
   await expect(page.locator('[data-u="xor"]')).toHaveCount(0);
   await setState(page, { reviews: C.REVIEWS.length });
@@ -263,15 +264,15 @@ test('in the winter you buy random units: each adds a line and mainframe time, a
 test('the late winter: undergraduates fire for you, semiconductor upgrades speed the mainframe, and bigger problems pay more', async ({ page }) => {
   await jump(page, 'twin');
   await expect(page.locator('#dsname')).toHaveText('Two islands · 2 random units');
-  await expect(page.locator('#rate')).toContainText('15 undergraduates');
-  await expect(page.locator('[data-u="ug"] .lv')).toHaveText('15');
+  await expect(page.locator('#rate')).toContainText('221 undergraduates');
+  await expect(page.locator('[data-u="ug"] .lv')).toHaveText('221');
   await expect(page.locator('[data-u="c_vax"]')).toContainText('VAX-11/780');
   const rate = () => page.evaluate(() => window.gradient.core.rate(window.gradient.state));
   const before = await rate();
-  await setState(page, { insight: 1e7 });
+  await setState(page, { insight: 1e30 });
   // the shop redraws when Insight changes: click once it has
   await expect.poll(async () => { await page.click('[data-u="c_vax"]'); return (await state(page)).has.c_vax; }, { timeout: 5000 }).toBe(true);
-  expect(await rate()).toBe(2 * before - C.K.STUDENT); // the mainframe doubles; the graduate student does not
+  expect(await rate()).toBeCloseTo(C.K.CHIP * (before - C.K.STUDENT) + C.K.STUDENT, 6); // the mainframe speeds up; the graduate student does not
   await expect(page.locator('#log')).toContainText('VAX-11/780');
   // the undergraduates' samples count toward the streak, with no clicks
   await expect.poll(async () => (await state(page)).streak, { timeout: 5000 }).toBeGreaterThan(5);
@@ -356,6 +357,26 @@ test('graduate students sweep the learning rate and mark the rates they rule out
   await page.click('[data-u="t_obd"]');
   await expect(page.locator('#log')).toContainText('LeCun, Denker and Solla');
   expect((await state(page)).has.t_obd).toBe(true);
+});
+
+test('postdocs cost graduate students who have been enrolled a minute, two once postdocs outnumber them', async ({ page }) => {
+  await jump(page, 'moons');
+  const card = page.locator('[data-u="pd"]');
+  await expect(card).toContainText('139 students are ready to graduate.');
+  await expect(card.locator('.c')).toHaveText('1 student');
+  const insight = (await state(page)).insight;
+  await card.click();
+  let s = await state(page);
+  expect([s.lv.gs, s.lv.pd]).toEqual([138, 1]);
+  expect(s.insight).toBeGreaterThanOrEqual(insight);
+  await setState(page, { lv: { ...s.lv, gs: 2, pd: 3 }, enrolled: [s.t - 60, s.t - 60] });
+  await expect(card.locator('.c')).toHaveText('2 students');
+  await card.click();
+  s = await state(page);
+  expect([s.lv.gs, s.lv.pd]).toEqual([0, 4]);
+  await page.click('[data-u="gs"]');
+  await expect(card).toContainText(/0 students are ready to graduate; the next in (60|59) s\./);
+  await expect(card).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('the last problem proved closes the prototype with the spring card', async ({ page }) => {

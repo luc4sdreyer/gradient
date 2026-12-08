@@ -41,16 +41,20 @@ export type ProblemUpgradeId = `p_${Exclude<LadderId, 'and'>}`;
 export type WinterProblemId = `p_${Exclude<WinterId, 'xor'>}`;
 export type SpringProblemId = `p_${Exclude<SpringId, 'xor'>}`;
 export type ResearchId = 'r_linn' | 'r_werbos' | 'r_rumel' | 'r_deep';
-/** the winter's semiconductor upgrades, each doubling the mainframe */
+/** the winter's other one-time upgrades: two papers that multiply Insight, and the undergraduates' milestone */
+export type WinterTechId = 'r_hop' | 'r_boltz' | 'w_ta';
+/** the lab's one-time multipliers, the machines and papers of 1944–1962: each ×5 photocell speed or signal */
+export type LabTechId = 'x_colossus' | 'x_eniac' | 'x_trans' | 'x_shannon' | 'x_wiener' | 'x_turing' | 'x_704' | 'x_onr' | 'x_7090' | 'x_memistor' | 'x_madaline';
+/** the winter's semiconductor upgrades, each speeding up the mainframe */
 export type ChipId = 'c_dram' | 'c_4004' | 'c_altair' | 'c_vax';
 /** the spring's research list: training techniques, and the journals that multiply citations */
 export type TechId = 't_mom' | 't_stop' | 't_obd' | 't_batch' | 'c_nips' | 'c_jnl' | 'alumni';
-/** lab: photocell, amplifier, patch panel; winter: random units, undergraduates; spring: workstation speed, training
+/** lab: photocell, amplifier, patch panel; winter: random units, undergraduates, the night shift; spring: workstation speed, training
     data, graduate students, postdocs */
-export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'unit' | 'ug' | 'gs' | 'pd';
+export type LevelId = 'cell' | 'gain' | 'patch' | 'ws' | 'data' | 'unit' | 'ug' | 'night' | 'gs' | 'pd';
 /** Act 1's press upgrades, in the order they go on sale */
 export type PressId = 'pr_open' | 'pr_conf' | 'pr_journal' | 'pr_wire' | 'pr_nyt' | 'pr_popsci' | 'pr_book' | 'pr_congress';
-export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | ChipId | TechId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
+export type OnceId = ProblemUpgradeId | WinterProblemId | SpringProblemId | ResearchId | WinterTechId | LabTechId | ChipId | TechId | PressId | 'hebb' | 'ptron' | 'lms' | OverlapId | 'xor';
 export type UpgradeId = LevelId | OnceId;
 /** 0: you are the learning rule; 1: Hebbian; 2: perceptron; 3: Widrow–Hoff */
 export type Rule = 0 | 1 | 2 | 3;
@@ -101,8 +105,9 @@ interface UpgradeBase {
   base: number;
   /** the phase in which it is for sale */
   phase: Phase;
-  /** what it costs: signal in the lab, Insight in the winter and spring */
-  cur: 'signal' | 'insight';
+  /** what it costs: signal in the lab, Insight in the winter and spring; postdocs cost graduates
+      (graduate students enrolled at least K.GRAD seconds) */
+  cur: 'signal' | 'insight' | 'grads';
   req?: (s: State) => boolean;
 }
 /** bought many times; price grows by `rate` each level */
@@ -133,7 +138,7 @@ export interface ReviewSpec {
   /** seconds to hold it, before Hype stretches it, and the deadline in game seconds */
   hold: number;
   time: number;
-  /** signal paid on passing, before the Hype multiplier, and Hype gained */
+  /** seconds of the photocells' earnings on its dataset, at full accuracy, paid on passing; and Hype gained */
   pay: number;
   hype: number;
   /** opens once this holds (and every earlier review is passed) */
@@ -184,7 +189,7 @@ export interface Net {
 }
 
 export interface State {
-  v: 11;
+  v: 13;
   phase: Phase;
   /** per dataset, sample index → game time its label was revealed */
   seen: Partial<Record<DatasetId, Record<number, number>>>;
@@ -195,6 +200,10 @@ export interface State {
   total: number;
   /** the winter's currency: earned by your own correct samples on hand-wired networks */
   insight: number;
+  /** the spring: graduate students ever enrolled (their price rises with it), and the game time each
+      student now in the lab enrolled, oldest first (they can graduate into postdocs after K.GRAD s) */
+  hired: number;
+  enrolled: number[];
   run: number;
   lv: Record<LevelId, number>;
   has: Partial<Record<OnceId, boolean>>;
@@ -283,10 +292,10 @@ export const WINTER_LADDER: readonly WinterId[] = ['xor', 'island', 'ell', 'stri
 export const isWinterId = (d: DatasetId): d is WinterId => (WINTER_LADDER as readonly DatasetId[]).includes(d);
 export const WINTER: Record<WinterId, WinterProblem> = {
   xor: { val: 1, need: 30, start: 2, unit: 12, brief: 'XOR again, the problem that ended Act 1. Two random lines will not do it; a dozen might.' },
-  island: { val: 1.5, need: 40, start: 2, unit: 25, brief: 'A red island in a blue sea. Most of it is sea, so even a poor network earns; fencing the island in takes many more units.' },
-  ell: { val: 2, need: 50, start: 2, unit: 40, brief: 'An L of red around a blue corner: two arms, and units cost more here.' },
-  stripes: { val: 8, need: 60, start: 2, unit: 160, brief: 'Diagonal stripes, red and blue in turn. Every boundary is parallel, and random lines almost never are: this takes a crowd of them.' },
-  twin: { val: 25, need: 70, start: 2, unit: 2000, brief: 'Two red islands in a blue sea: two closed regions for one network to fence in.' },
+  island: { val: 1.5, need: 40, start: 2, unit: 40, brief: 'A red island in a blue sea. Most of it is sea, so even a poor network earns; fencing the island in takes many more units.' },
+  ell: { val: 2, need: 50, start: 2, unit: 8e3, brief: 'An L of red around a blue corner: two arms, and units cost more here.' },
+  stripes: { val: 8, need: 60, start: 2, unit: 2.5e8, brief: 'Diagonal stripes, red and blue in turn. Every boundary is parallel, and random lines almost never are: this takes a crowd of them.' },
+  twin: { val: 25, need: 70, start: 2, unit: 3e12, brief: 'Two red islands in a blue sea: two closed regions for one network to fence in.' },
 };
 export const SPRING_LADDER: readonly SpringId[] = ['xor', 'rings', 'moons', 'spiral', 'checker'];
 export const isSpringId = (d: DatasetId): d is SpringId => (SPRING_LADDER as readonly DatasetId[]).includes(d);
@@ -484,27 +493,43 @@ const prob = (k: Exclude<LadderId, 'and'>, base: number, prev: LadderId): OnceUp
 const lab = { phase: 'lab', cur: 'signal' } as const;
 /** id, name, Hype, price */
 export const PRESS: [PressId, string, number, number][] = [
-  ['pr_open', 'Lab open day', 1, 2e6],
-  ['pr_conf', 'Press conference', 2, 3e6],
-  ['pr_journal', 'Technical journal article', 2, 4.5e6],
-  ['pr_wire', 'Newspaper syndication', 3, 6.5e6],
-  ['pr_nyt', 'The New York Times', 5, 9e6],
-  ['pr_popsci', 'Popular science feature', 3, 1.5e7],
-  ['pr_book', 'Book: Principles of Neurodynamics', 4, 2.5e7],
-  ['pr_congress', 'Congressional briefing', 5, 4e7],
+  ['pr_open', 'Lab open day', 1, 2e23],
+  ['pr_conf', 'Press conference', 2, 3e23],
+  ['pr_journal', 'Technical journal article', 2, 4e23],
+  ['pr_wire', 'Newspaper syndication', 3, 5e23],
+  ['pr_nyt', 'The New York Times', 5, 8e23],
+  ['pr_popsci', 'Popular science feature', 3, 3e24],
+  ['pr_book', 'Book: Principles of Neurodynamics', 4, 7e24],
+  ['pr_congress', 'Congressional briefing', 5, 1.9e25],
 ];
 export const pressBought = (s: State): PressId[] => PRESS.map(p => p[0]).filter(id => s.has[id]);
+/** the lab's one-time multipliers: id, name, what it was, what it multiplies (photocell speed or
+    signal per sample, each ×LAB_X), price, and when it goes on sale */
+export const LAB_TECH: [LabTechId, string, string, 'cells' | 'signal', number, (s: State) => boolean][] = [
+  ['x_colossus', 'Colossus (1944)', 'At Bletchley Park, photocells read the code-breakers’ paper tape at five thousand characters a second.', 'cells', 2000, s => !!s.solved.and],
+  ['x_eniac', 'ENIAC (1946)', 'Eighteen thousand vacuum tubes, and a machine that computes rather than counts.', 'cells', 7.3e5, s => !!s.solved.or],
+  ['x_trans', 'The transistor (1947)', 'At Bell Labs, a switch with no glass, no heater and no warm-up.', 'cells', 5.4e7, s => !!s.solved.nand],
+  ['x_shannon', 'A Mathematical Theory of Communication (1948)', 'Claude Shannon measures information, and how much of it survives the noise.', 'signal', 2.4e9, s => !!s.solved.cloud],
+  ['x_wiener', 'Cybernetics (1948)', 'Norbert Wiener: control and communication in the animal and the machine, feedback in both.', 'signal', 8.8e10, s => !!s.solved.gap],
+  ['x_turing', 'Computing Machinery and Intelligence (1950)', 'Alan Turing asks whether machines can think, and proposes a test.', 'signal', 3e12, s => !!s.has.hebb],
+  ['x_704', 'The IBM 704', 'Rosenblatt’s perceptron first runs as a program, on the Weather Bureau’s IBM 704.', 'cells', 7.7e13, s => !!s.has.ptron],
+  ['x_onr', 'Office of Naval Research contract', 'The Navy funds the perceptron project at Cornell.', 'signal', 8.4e14, s => s.reviews >= 1],
+  ['x_7090', 'The IBM 7090 (1959)', 'IBM’s 709 rebuilt with transistors, about six times as fast.', 'cells', 6.6e17, s => !!s.has.noisy],
+  ['x_memistor', 'The memistor (1960)', 'Widrow’s resistor with a memory: a weight held in a plating bath, set by current.', 'signal', 2.5e19, s => !!s.has.lms],
+  ['x_madaline', 'MADALINE (1962)', 'Many ADALINEs in one machine, voting.', 'signal', 2e21, s => !!s.has.hydro],
+];
 const cold = { phase: 'winter', cur: 'insight' } as const;
 /** the winter's machines: id, name, what it was, Insight price. Each doubles the mainframe. */
 export const CHIPS: [ChipId, string, string, number][] = [
-  ['c_dram', 'Semiconductor memory (1970)', 'The Intel 1103, the first DRAM chip on sale: core memory is on its way out.', 1600],
-  ['c_4004', 'The microprocessor (1971)', 'The Intel 4004: a whole processor on one chip.', 4800],
-  ['c_altair', 'The Altair 8800 (1975)', 'A computer kit for $439, and a department can have its own.', 40000],
-  ['c_vax', 'The VAX-11/780 (1977)', 'DEC’s minicomputer: a million instructions a second, and the department’s own.', 3e5],
+  ['c_dram', 'Semiconductor memory (1970)', 'The Intel 1103, the first DRAM chip on sale: core memory is on its way out.', 1.6e7],
+  ['c_4004', 'The microprocessor (1971)', 'The Intel 4004: a whole processor on one chip.', 3.8e9],
+  ['c_altair', 'The Altair 8800 (1975)', 'A computer kit for $439, and a department can have its own.', 1.9e12],
+  ['c_vax', 'The VAX-11/780 (1977)', 'DEC’s minicomputer: a million instructions a second, and the department’s own.', 1.6e16],
 ];
 const warm = { phase: 'spring', cur: 'insight' } as const;
+const grads = { phase: 'spring', cur: 'grads' } as const;
 /** for upgrade descriptions, which are built before K */
-const K_BATCH = 16, K_ALUMNI = 100;
+const K_GRAD = 60, K_BATCH = 16, K_ALUMNI = 100, K_CHIP = 5, K_NIGHT = 2, K_TA_AT = 100, K_GAIN = 2, K_PATCH = 2, K_LAB = 5;
 const sprob = (k: Exclude<SpringId, 'xor'>, base: number, prev: SpringId, desc: string): OnceUpgrade => ({
   id: `p_${k}`, ds: k, name: 'Problem: ' + DS[k].name, desc, base, once: true, ...warm, req: s => s.proved[prev] !== undefined,
 });
@@ -512,40 +537,50 @@ const sprob = (k: Exclude<SpringId, 'xor'>, base: number, prev: SpringId, desc: 
    the first photocell costs about 300 Fires on AND and barely helps, so the opening is clicking
    and learning the controls, and each next problem must be earned rather than bought at once. */
 export const UP: Upgrade[] = [
-  { id: 'cell', name: 'Photocell', desc: 'Fires one sample per second.', base: 300, rate: 1.1, ...lab },
-  { id: 'gain', name: 'Amplifier', desc: '×1.25 signal per sample, gains and losses alike.', base: 1000, rate: 4, ...lab },
-  prob('or', 900, 'and'), prob('nand', 1300, 'or'), prob('cloud', 3500, 'nand'), prob('gap', 1e4, 'cloud'), prob('drift', 2.2e4, 'gap'),
-  { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 4e4, once: true, ...lab, req: s => !!s.solved.drift },
-  { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 5e4, once: true, ...lab, req: s => !!s.has.hebb },
-  { id: 'patch', name: 'Patch panel', desc: 'Photocells fire ×1.6 faster.', base: 3e4, rate: 4, ...lab, req: s => !!s.has.ptron },
-  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 1.6e5, once: true, ...lab, req: s => !!s.has.ptron },
+  { id: 'cell', name: 'Photocell', desc: 'Fires one sample per second.', base: 25, rate: 1.08, ...lab },
+  { id: 'gain', name: 'Amplifier', desc: `×${K_GAIN} signal per sample, gains and losses alike.`, base: 100, rate: 15, ...lab },
+  prob('or', 1.6e5, 'and'), prob('nand', 7.4e6, 'or'), prob('cloud', 5.9e8, 'nand'), prob('gap', 2e10, 'cloud'), prob('drift', 7e11, 'gap'),
+  { id: 'hebb', name: 'Hebbian rule (1949)', desc: 'Moves the weights after every sample. You never have to chase the line again.', base: 5.6e12, once: true, ...lab, req: s => !!s.solved.drift },
+  { id: 'ptron', name: 'Perceptron rule (1958)', desc: 'Learns only from its mistakes. Starts Act 1.', base: 3.7e13, once: true, ...lab, req: s => !!s.has.hebb },
+  { id: 'patch', name: 'Patch panel', desc: `Photocells fire ×${K_PATCH} as fast.`, base: 5e13, rate: 15, ...lab, req: s => !!s.has.ptron },
+  { id: 'noisy', name: 'Dataset: Noisy blobs', desc: 'Pays ×12 per correct answer. Mistakes cost 1.5× that.', ds: 'noisy', base: 1.7e16, once: true, ...lab, req: s => !!s.has.ptron },
   // Act 1, chapter 2: the rival rule
-  { id: 'lms', name: 'Widrow–Hoff rule (1960)', desc: 'Learns from how wrong it was, not only whether. Settles where no line is perfect. Comes with a learning-rate dial.', base: 7.5e5, once: true, ...lab, req: s => s.reviews >= 2 },
-  { id: 'hydro', name: 'Dataset: Hydrophone contacts', desc: 'Pays ×18. Heavy overlap, and the contacts move.', ds: 'hydro', base: 1.75e6, once: true, ...lab, req: s => !!s.has.lms },
-  { id: 'radar', name: 'Dataset: Radar clutter', desc: 'Pays ×45. Heavier overlap, with stray echoes.', ds: 'radar', base: 4.8e6, once: true, ...lab, req: s => s.reviews >= 4 },
+  { id: 'lms', name: 'Widrow–Hoff rule (1960)', desc: 'Learns from how wrong it was, not only whether. Settles where no line is perfect. Comes with a learning-rate dial.', base: 6e18, once: true, ...lab, req: s => s.reviews >= 2 },
+  { id: 'hydro', name: 'Dataset: Hydrophone contacts', desc: 'Pays ×18. Heavy overlap, and the contacts move.', ds: 'hydro', base: 2.7e20, once: true, ...lab, req: s => !!s.has.lms },
+  { id: 'radar', name: 'Dataset: Radar clutter', desc: 'Pays ×45. Heavier overlap, with stray echoes.', ds: 'radar', base: 2.2e22, once: true, ...lab, req: s => s.reviews >= 4 },
   // Act 1, chapter 3: the promise. Each press upgrade buys Hype, and the last opens the final review
   ...PRESS.map(([id, name, hype, base], i): OnceUpgrade => ({
     id, name, desc: `+${hype} Hype.`, base, once: true, ...lab,
     req: s => s.reviews >= 5 && (i === 0 || !!s.has[PRESS[i - 1]![0]]),
+  })),
+  ...LAB_TECH.map(([id, name, what, kind, base, req]): OnceUpgrade => ({
+    id, name, desc: `${what} ${kind === 'cells' ? 'Photocells fire' : 'Signal'} ×${K_LAB}.`, base, once: true, ...lab, req,
   })),
   { id: 'xor', name: 'The final review: XOR', desc: 'Free. Rosenblatt has promised Congress his machine can learn XOR. The Navy demonstration: you can only watch.', ds: 'xor', base: 0, once: true, ...lab,
     req: s => !!s.has.pr_congress && s.reviews >= REVIEWS.length },
   // the winter: problems and the research chain to backpropagation, paid in Insight
   { id: 'unit', name: 'Random unit', desc: 'A hidden unit wired at random and never trained: one more line, which the output learns to weigh. The mainframe runs every unit you wire: half a sample a second, more on faster machines.', base: 0, rate: 1.3, ...cold,
     req: s => { const n = net(s); return !!n && !n.trained && n.h.length < K.MAXR; } },
-  { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 325, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 1100, once: true, ...cold, req: s => !!s.solved.island },
-  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 650, once: true, ...cold, req: s => !!s.solved.xor },
-  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 2500, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
+  { id: 'p_island', name: 'Problem: Island', desc: `A closed region. Pays ×${WINTER.island.val} Insight.`, ds: 'island', base: 2.1e3, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'p_ell', name: 'Problem: L', desc: `Two arms of red. Pays ×${WINTER.ell.val} Insight.`, ds: 'ell', base: 3.9e5, once: true, ...cold, req: s => !!s.solved.island },
+  { id: 'r_linn', name: 'Reverse-mode differentiation (1970)', desc: 'Seppo Linnainmaa: the gradient of any calculation, for the price of running it backwards. It shows which unit the output barely uses: every few seconds the weakest is rewired at random, and kept if that helps.', base: 2.8e4, once: true, ...cold, req: s => !!s.solved.xor },
+  { id: 'r_werbos', name: 'Errors, propagated backwards (1974)', desc: 'Paul Werbos: use those gradients to train hidden units. Every line drifts towards where it helps, and a graduate student fires 2 samples a second.', base: 7.1e6, once: true, ...cold, req: s => !!s.has.r_linn && !!s.solved.island },
   // the second half of the winter: grunt work, faster machines, harder problems
-  { id: 'ug', name: 'Undergraduate', desc: 'Fires a sample a second for you, as you would, and counts toward your streak. Grunt work.', base: 600, rate: 1.15, ...cold, req: s => !!s.has.r_werbos },
+  /* the winter's idle engine (docs/act-2-design.md, "The idle engine"): undergraduates are the
+     producer, cheap and gently priced; the night shift the repeatable multiplier; the semiconductor
+     upgrades, the research and every solved problem multiply what the winter earns */
+  { id: 'ug', name: 'Undergraduate', desc: 'Fires a sample a second for you, as you would, and counts toward your streak. Grunt work.', base: 15, rate: 1.15, ...cold, req: s => !!s.solved.xor },
+  { id: 'night', name: 'Night shift', desc: `The mainframe runs your jobs overnight, when nobody else wants it: ×${K_NIGHT} as fast each.`, base: 60, rate: 10, ...cold, req: s => !!s.solved.xor },
+  { id: 'w_ta', name: 'Terminals for the undergraduates', desc: 'Every undergraduate gets a terminal on the mainframe: they fire as fast as it runs, semiconductors and night shift included.', base: 3.5e8, once: true, ...cold, req: s => s.lv.ug >= K_TA_AT },
   ...CHIPS.map(([id, name, desc, base], i): OnceUpgrade => ({
-    id, name, desc: `${desc} The mainframe runs ×2 as fast.`, base, once: true, ...cold,
+    id, name, desc: `${desc} The mainframe runs ×${K_CHIP} as fast.`, base, once: true, ...cold,
     req: s => (i === 0 ? !!s.has.r_werbos : !!s.has[CHIPS[i - 1]![0]]) && (i < 2 || !!s.solved[i === 2 ? 'ell' : 'stripes']),
   })),
-  { id: 'p_stripes', name: 'Problem: Stripes', desc: `Parallel bands. Pays ×${WINTER.stripes.val} Insight.`, ds: 'stripes', base: 10000, once: true, ...cold, req: s => !!s.solved.ell && !!s.has.r_werbos },
-  { id: 'p_twin', name: 'Problem: Two islands', desc: `Two closed regions. Pays ×${WINTER.twin.val} Insight.`, ds: 'twin', base: 1.8e5, once: true, ...cold, req: s => !!s.solved.stripes },
-  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what dozens of random ones did. Ends the winter; the spring’s Insight starts from nothing.', base: 1.5e6, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.twin },
+  { id: 'p_stripes', name: 'Problem: Stripes', desc: `Parallel bands. Pays ×${WINTER.stripes.val} Insight.`, ds: 'stripes', base: 1.1e11, once: true, ...cold, req: s => !!s.solved.ell && !!s.has.r_werbos },
+  { id: 'p_twin', name: 'Problem: Two islands', desc: `Two closed regions. Pays ×${WINTER.twin.val} Insight.`, ds: 'twin', base: 1.1e15, once: true, ...cold, req: s => !!s.solved.stripes },
+  { id: 'r_hop', name: 'Hopfield networks (1982)', desc: 'John Hopfield, a physicist, shows that a network of units can store memories as the valleys of an energy. Physicists take neural networks seriously again.', base: 4.2e13, once: true, ...cold, req: s => !!s.has.c_altair },
+  { id: 'r_boltz', name: 'Boltzmann machines (1985)', desc: 'Ackley, Hinton and Sejnowski: a network with hidden units that learns, slowly, from the statistics of its data. A hidden layer can be trained after all.', base: 3e17, once: true, ...cold, req: s => !!s.has.r_hop && !!s.solved.twin },
+  { id: 'r_rumel', name: 'Backpropagation (1986)', desc: 'Rumelhart, Hinton and Williams: smooth units, and every unit trains at once. A couple of trained units do what dozens of random ones did. Ends the winter; the spring’s Insight starts from nothing.', base: 1.3e19, once: true, ...cold, req: s => !!s.has.r_werbos && !!s.solved.twin },
   /* the spring: Act 2's first chapter, paid in Insight from citations. Students and postdocs write
      papers (citations they add); everything else multiplies citations. Producers are cheap and
      their price grows gently, so there is nearly always one to buy; multipliers are dear. */
@@ -553,21 +588,21 @@ export const UP: Upgrade[] = [
   { id: 'ws', name: 'Faster workstation', desc: 'Backprop runs ×1.5 as many passes a second, up to the sixth.', base: 100, rate: 10, ...warm, req: s => s.proved.xor !== undefined },
   sprob('rings', 1.6e3, 'xor', 'A closed boundary: more units bend it into a loop.'),
   sprob('moons', 7.1e9, 'rings', 'Too few training points: the test set shows what was memorised.'),
-  { id: 'pd', name: 'Postdoc', desc: 'Writes papers, many more than a student.', base: 1e8, rate: 1.15, ...warm, req: s => !!s.has.p_moons },
-  { id: 'data', name: 'Collect more data', desc: 'Twice as many training points on every problem.', base: 8.7e9, rate: 6.3e6, max: 2, ...warm, req: s => !!s.has.p_moons },
-  { id: 'r_deep', name: 'Two hidden layers', desc: 'A second layer of units that combines the first layer’s lines into shapes.', base: 6.4e14, once: true, ...warm, req: s => s.proved.moons !== undefined },
-  sprob('spiral', 1.9e16, 'moons', 'Two interleaved arms: depth, and the learning rate.'),
-  sprob('checker', 3.7e20, 'spiral', 'Nine squares: capacity against elegance.'),
+  { id: 'pd', name: 'Postdoc', desc: `Writes papers, many more than a student. Costs a graduate student enrolled at least ${K_GRAD} s, or two once postdocs outnumber students: one drops out.`, base: 1, rate: 1, ...grads, req: s => !!s.has.p_moons },
+  { id: 'data', name: 'Collect more data', desc: 'Twice as many training points on every problem.', base: 9e10, rate: 8.9e7, max: 2, ...warm, req: s => !!s.has.p_moons },
+  { id: 'r_deep', name: 'Two hidden layers', desc: 'A second layer of units that combines the first layer’s lines into shapes.', base: 7.5e16, once: true, ...warm, req: s => s.proved.moons !== undefined },
+  sprob('spiral', 2.4e18, 'moons', 'Two interleaved arms: depth, and the learning rate.'),
+  sprob('checker', 5e22, 'spiral', 'Nine squares: capacity against elegance.'),
   /* the research list: techniques that change how backprop trains, and the journals that spread the
      lab's results. Each was measured on these problems (see the unit tests); weight decay, symmetric
      data and Nguyen–Widrow starting weights were tried and left out, as they did not help here. */
   { id: 't_mom', name: 'Momentum (1986)', desc: 'Each step carries most of the last one with it: faster down long slopes. The dial’s sweet spot moves lower.', base: 1e4, once: true, ...warm, req: s => s.proved.xor !== undefined },
   { id: 'c_nips', name: 'The first NIPS conference (1987)', desc: 'A meeting place for the field: every result reaches more readers.', base: 9.5e6, once: true, ...warm, req: s => s.proved.rings !== undefined },
   { id: 't_stop', name: 'Early stopping', desc: 'A network that holds its target on the test points stops training, so it can’t overtrain.', base: 2.7e8, once: true, ...warm, req: s => s.proved.rings !== undefined },
-  { id: 't_obd', name: 'Optimal Brain Damage (1989)', desc: 'LeCun, Denker and Solla: removing a unit takes the one that matters least, not the newest.', base: 1.8e12, once: true, ...warm, req: s => !!s.has.p_moons },
-  { id: 't_batch', name: 'Online updates', desc: `A step after every ${K_BATCH} training points instead of one per pass: many more steps on big datasets. Turn the dial down.`, base: 7e17, once: true, ...warm, req: s => !!s.has.p_spiral },
-  { id: 'alumni', name: 'Alumni network', desc: `Former students cite the lab’s work and send it their own students: graduate students ×${K_ALUMNI} as productive.`, base: 6.3e13, once: true, ...warm, req: s => s.lv.gs >= 200 },
-  { id: 'c_jnl', name: 'Neural Computation, the journal (1989)', desc: 'A journal of the field’s own: every result reaches more readers.', base: 8.6e18, once: true, ...warm, req: s => s.proved.spiral !== undefined },
+  { id: 't_obd', name: 'Optimal Brain Damage (1989)', desc: 'LeCun, Denker and Solla: removing a unit takes the one that matters least, not the newest.', base: 1.1e13, once: true, ...warm, req: s => !!s.has.p_moons },
+  { id: 't_batch', name: 'Online updates', desc: `A step after every ${K_BATCH} training points instead of one per pass: many more steps on big datasets. Turn the dial down.`, base: 9.9e19, once: true, ...warm, req: s => !!s.has.p_spiral },
+  { id: 'alumni', name: 'Alumni network', desc: `Former students cite the lab’s work and send it their own students: graduate students and postdocs ×${K_ALUMNI} as productive.`, base: 2.4e14, once: true, ...warm, req: s => s.hired >= 200 },
+  { id: 'c_jnl', name: 'Neural Computation, the journal (1989)', desc: 'A journal of the field’s own: every result reaches more readers.', base: 1e21, once: true, ...warm, req: s => s.proved.spiral !== undefined },
 ];
 /* Every spring purchase raises the citation rate. Producers add citations a second (before
    multipliers); everything else multiplies them: ×2 a level for workstations and data, at least ×5
@@ -576,7 +611,10 @@ export const PRODUCERS: Partial<Record<LevelId, number>> = { gs: 1, pd: 30 };
 export const CITES: Partial<Record<UpgradeId, number>> = {
   ws: 2, data: 2, t_mom: 5, t_stop: 5, t_obd: 5, r_deep: 5, t_batch: 5, c_nips: 10, c_jnl: 10,
 };
+/** the winter's one-time Insight multipliers: research, each Insight per sample ×N */
+export const WINTER_X: Partial<Record<UpgradeId, number>> = { r_linn: 5, r_werbos: 5, r_hop: 10, r_boltz: 10 };
 for (const u of UP) {
+  if (WINTER_X[u.id]) u.desc += ` Insight ×${WINTER_X[u.id]}.`;
   if (PRODUCERS[u.id as LevelId]) u.desc += ` +${PRODUCERS[u.id as LevelId]} Insight a second each, before multipliers.`;
   if (CITES[u.id]) u.desc += ` Citations ×${CITES[u.id]}${u.once ? '' : ' each'}.`;
 }
@@ -596,21 +634,22 @@ export const K = {
   ETA: 0.03,
   ERR: 0.02,
   WMAX: 25,
-  /** Hype: signal is multiplied by 1 + Hype/HYPE; each point raises overlap review targets by
+  /** Hype: signal is multiplied by HYPE for each point; each point raises overlap review targets by
       HYPE_TARGET and every review's hold time by HYPE_HOLD of itself */
-  HYPE: 10,
+  HYPE: 1.1,
   HYPE_TARGET: 0.002,
   HYPE_HOLD: 0.03,
-  /** signal (lab) or Insight (winter) multiplier per solved problem */
-  PROOF: 1.1,
+  /** signal multiplier per solved problem in the lab (the winter has WPROOF) */
+  PROOF: 2,
   /** a mistake costs this many times a correct answer */
   LOSS: 1.5,
   /** the widest line earns up to 1 + MARGIN */
   MARGIN: 0.4,
-  /** amplifier multiplier per level */
-  GAIN: 1.25,
-  /** patch panel photocell speed-up per level */
-  PATCH: 1.6,
+  /** amplifier multiplier per level, patch panel photocell speed-up per level, and each of the
+      lab's one-time multipliers (LAB_TECH) */
+  GAIN: K_GAIN,
+  PATCH: K_PATCH,
+  LAB: K_LAB,
   /** backprop: learning rate (the spring's dial starts here, within LR_MIN to LR_MAX), epochs per
       second of game time, and the training accuracy at which XOR counts as learned */
   LR: 1,
@@ -622,9 +661,13 @@ export const K = {
   MAXR: 40,
   SETTLE: 4,
   MAINFRAME: 0.5,
-  /** undergraduates' samples a second each, and each semiconductor upgrade's mainframe multiplier */
+  /** undergraduates' samples a second each, and each semiconductor upgrade's mainframe multiplier;
+      the night shift's mainframe multiplier a level; how many undergraduates unlock their terminals; Insight per sample ×WPROOF for each winter problem solved */
   UG: 1,
-  CHIP: 2,
+  CHIP: K_CHIP,
+  NIGHT: K_NIGHT,
+  TA_AT: K_TA_AT,
+  WPROOF: 3,
   STUDENT: 2,
   PRUNE: 15,
   NUDGE: 0.03,
@@ -648,7 +691,9 @@ export const K = {
   /** a proved problem multiplies citations by PROOF_X × elegance; a proof pays PROOF_SEC seconds of
       the citations it adds; workstations speed up training only up to WS_MAX levels */
   PROOF_X: 2.5,
-  /** the alumni network multiplies what each graduate student writes */
+  /** the alumni network multiplies what each graduate student and postdoc writes; a graduate
+      student can become a postdoc after GRAD seconds enrolled */
+  GRAD: K_GRAD,
   ALUMNI: K_ALUMNI,
   PROOF_SEC: 30,
   WS_MAX: 6,
@@ -662,17 +707,19 @@ K.EVEN = K.LOSS / (1 + K.LOSS);
    four open as the press upgrades are bought, so the proof gets harder as the claims grow. */
 const pressN = (n: number) => (s: State) => pressBought(s).length >= n;
 export const REVIEWS: ReviewSpec[] = [
-  { ds: 'gap', target: 1, hold: 30, time: 300, pay: 4.5e4, hype: 1 },
-  { ds: 'noisy', target: 0.88, hold: 60, time: 360, pay: 1.2e5, hype: 1, req: s => !!s.has.noisy },
-  { ds: 'hydro', target: 0.84, cap: 0.86, hold: 60, time: 420, pay: 3.6e5, hype: 1, req: s => !!s.has.hydro },
-  { ds: 'cloud', target: 1, hold: 45, time: 360, pay: 4.5e5, hype: 1 },
-  { ds: 'radar', target: 0.74, cap: 0.755, hold: 60, time: 420, pay: 9e5, hype: 1, req: s => !!s.has.radar },
-  { ds: 'noisy', target: 0.93, cap: 0.945, hold: 60, time: 420, pay: 9e5, hype: 1, req: pressN(1) },
-  { ds: 'gap', target: 1, hold: 60, time: 420, pay: 1.5e6, hype: 1, req: pressN(3) },
-  { ds: 'hydro', target: 0.85, cap: 0.865, hold: 75, time: 480, pay: 2.4e6, hype: 1, req: pressN(5) },
-  { ds: 'radar', target: 0.745, cap: 0.76, hold: 75, time: 480, pay: 3.6e6, hype: 1, req: pressN(7) },
+  { ds: 'gap', target: 1, hold: 30, time: 300, pay: 60, hype: 1 },
+  { ds: 'noisy', target: 0.88, hold: 60, time: 360, pay: 60, hype: 1, req: s => !!s.has.noisy },
+  { ds: 'hydro', target: 0.84, cap: 0.86, hold: 60, time: 420, pay: 60, hype: 1, req: s => !!s.has.hydro },
+  { ds: 'cloud', target: 1, hold: 45, time: 360, pay: 75, hype: 1 },
+  { ds: 'radar', target: 0.74, cap: 0.755, hold: 60, time: 420, pay: 75, hype: 1, req: s => !!s.has.radar },
+  { ds: 'noisy', target: 0.93, cap: 0.945, hold: 60, time: 420, pay: 90, hype: 1, req: pressN(1) },
+  { ds: 'gap', target: 1, hold: 60, time: 420, pay: 90, hype: 1, req: pressN(3) },
+  { ds: 'hydro', target: 0.85, cap: 0.865, hold: 75, time: 480, pay: 105, hype: 1, req: pressN(5) },
+  { ds: 'radar', target: 0.745, cap: 0.76, hold: 75, time: 480, pay: 120, hype: 1, req: pressN(7) },
 ];
 /** the next review, if every earlier one is passed and it is ready to open */
+/** what passing a review pays: `pay` seconds of what the photocells earn on its dataset at full accuracy */
+export const reviewPay = (s: State, r: ReviewSpec): number => r.pay * rate(s) * DS[r.ds].val * labMult(s);
 const nextReview = (s: State): ReviewSpec | null => {
   const r = REVIEWS[s.reviews];
   return r && s.has.ptron && s.phase === 'lab' && !s.scene && (!r.req || r.req(s)) ? r : null;
@@ -687,7 +734,7 @@ export function openReview(s: State, i: number): Review {
 // State
 
 export const fresh = (): State => ({
-  v: 11, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, unit: 0, ug: 0, gs: 0, pd: 0 }, has: {}, solved: {},
+  v: 13, phase: 'lab', seen: {}, signal: 0, life: 0, total: 0, insight: 0, hired: 0, enrolled: [], run: 1, lv: { cell: 0, gain: 0, patch: 0, ws: 0, data: 0, unit: 0, ug: 0, night: 0, gs: 0, pd: 0 }, has: {}, solved: {},
   streak: 0, w: [1, 0.3, 0], lms: false, eta: K.ETA, err: 0, hype: 0, review: null, reviews: 0,
   nets: {}, wunits: {}, train: true, evalT: 0, proved: {}, ds: 'and', scene: null, wall: false, thawed: false, t: 0, wallAt: null, winterAt: null,
   carry: 0, hands: 0, last: 0, log: [],
@@ -701,7 +748,7 @@ export function setRule(s: State, lms: boolean): void {
 export function setEta(s: State, eta: number): void {
   s.eta = Math.max(K.ETA_MIN, Math.min(K.ETA_MAX, eta));
 }
-export const hypeMult = (s: State): number => 1 + s.hype / K.HYPE;
+export const hypeMult = (s: State): number => K.HYPE ** s.hype;
 export const act = (s: State): number => (s.phase !== 'lab' ? 2 : s.has.ptron ? 1 : 0);
 /** the datasets the player can choose */
 export const avail = (s: State): DatasetId[] => {
@@ -723,9 +770,24 @@ export const chips = (s: State): DatasetId[] => {
 export const level = (s: State, u: RepeatUpgrade): number => (u.id === 'unit' ? net(s)?.h.length ?? 0 : s.lv[u.id]);
 export const cost = (s: State, u: Upgrade): number => {
   if (u.once) return u.base;
+  if (u.id === 'pd') return s.lv.pd > s.lv.gs ? 2 : 1;
+  if (u.id === 'gs') return u.base * u.rate ** s.hired;
   if (u.id === 'unit') return isWinterId(s.ds) ? WINTER[s.ds].unit * u.rate ** (level(s, u) - WINTER[s.ds].start) : Infinity;
   return u.base * u.rate ** s.lv[u.id];
 };
+/** graduate students enrolled long enough to graduate into postdocs */
+export const graduates = (s: State): number => {
+  let n = 0;
+  while (n < s.enrolled.length && s.enrolled[n]! <= s.t - K.GRAD + 1e-9) n++;
+  return n;
+};
+/** seconds until the next enrolled student can graduate, or null if none is waiting */
+export const nextGraduate = (s: State): number | null => {
+  const t = s.enrolled[graduates(s)];
+  return t === undefined ? null : t + K.GRAD - s.t;
+};
+/** what the player has to pay with, in an upgrade's currency */
+export const funds = (s: State, u: Upgrade): number => (u.cur === 'grads' ? graduates(s) : s[u.cur]);
 export const owned = (s: State, u: Upgrade): boolean => (u.once ? !!s.has[u.id] : false);
 export const visible = (s: State, u: Upgrade): boolean =>
   u.phase === s.phase && !owned(s, u) && (u.once || u.max === undefined || s.lv[u.id] < u.max) && (!u.req || u.req(s));
@@ -1072,7 +1134,7 @@ export const citeMult = (s: State): number =>
 /** citations a second before multipliers: proved problems, and the papers students and postdocs write */
 export const citeBase = (s: State): number =>
   SPRING_LADDER.reduce((a, k) => a + (s.proved[k] !== undefined ? SPRING[k].cite : 0), 0) +
-  Object.entries(PRODUCERS).reduce((a, [id, c]) => a + c * s.lv[id as LevelId], 0) + (s.has.alumni ? (K.ALUMNI - 1) * PRODUCERS.gs! * s.lv.gs : 0);
+  Object.entries(PRODUCERS).reduce((a, [id, c]) => a + c * s.lv[id as LevelId], 0) * (s.has.alumni ? K.ALUMNI : 1);
 /** Insight per second from citations */
 export const citations = (s: State): number => (s.phase === 'spring' ? citeBase(s) * citeMult(s) : 0);
 /** Proves the current problem with a network of u units, which multiplies citations by PROOF_X ×
@@ -1162,12 +1224,20 @@ export function margin(s: State): { ratio: number; mult: number } | null {
 }
 export const proofs = (s: State): number => LADDER.filter(k => s.solved[k]).length;
 export const winterProofs = (s: State): number => WINTER_LADDER.filter(k => s.solved[k]).length;
+/** the winter's multiplier on Insight per sample: ×WPROOF for each problem solved, and the research */
+export const winterMult = (s: State): number =>
+  K.WPROOF ** winterProofs(s) * Object.entries(WINTER_X).reduce((m, [id, x]) => (s.has[id as OnceId] ? m * x! : m), 1);
 /** signal per correct sample in the lab; Insight per correct sample in the winter */
 export const value = (s: State): number => {
-  if (s.phase !== 'lab') return s.phase === 'winter' && isWinterId(s.ds) ? WINTER[s.ds].val * K.PROOF ** winterProofs(s) : 0;
+  if (s.phase !== 'lab') return s.phase === 'winter' && isWinterId(s.ds) ? WINTER[s.ds].val * winterMult(s) : 0;
   const g = margin(s);
-  return DS[s.ds].val * K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * (g ? g.mult : 1) * hypeMult(s);
+  return DS[s.ds].val * labMult(s) * (g ? g.mult : 1);
 };
+const labTech = (s: State, kind: 'cells' | 'signal'): number => K.LAB ** LAB_TECH.filter(x => x[3] === kind && s.has[x[0]]).length;
+/** the lab's multiplier on signal per sample: amplifiers, solved problems, papers and Hype */
+export const labMult = (s: State): number => K.GAIN ** s.lv.gain * K.PROOF ** proofs(s) * labTech(s, 'signal') * hypeMult(s);
+/** how much faster each photocell fires: patch panels and machines */
+export const cellMult = (s: State): number => K.PATCH ** s.lv.patch * labTech(s, 'cells');
 /** every random unit wired in the winter, on every problem opened (the current one's network is
     created on first use, so its starting units count from the start) */
 export const wired = (s: State): number => {
@@ -1177,11 +1247,13 @@ export const wired = (s: State): number => {
 /** samples fired per second without you: photocells in the lab; in the winter, the mainframe, which
     runs every unit you have wired (MAINFRAME samples a second each), and Werbos's graduate student */
 export const rate = (s: State): number =>
-  s.phase === 'lab' ? s.lv.cell * K.PATCH ** s.lv.patch : s.phase === 'winter' ? K.MAINFRAME * wired(s) * chipMult(s) + (s.has.r_werbos ? K.STUDENT : 0) : 0;
+  s.phase === 'lab' ? s.lv.cell * cellMult(s) : s.phase === 'winter' ? K.MAINFRAME * wired(s) * mainframeMult(s) + (s.has.r_werbos ? K.STUDENT : 0) : 0;
 /** the mainframe's speed-up from the semiconductor upgrades bought */
 export const chipMult = (s: State): number => K.CHIP ** CHIPS.filter(c => s.has[c[0]]).length;
+/** how much faster the mainframe runs: the semiconductor upgrades and the night shift */
+export const mainframeMult = (s: State): number => chipMult(s) * K.NIGHT ** s.lv.night;
 /** samples fired per second for you, counting toward your streak: the winter's undergraduates */
-export const hands = (s: State): number => (s.phase === 'winter' ? K.UG * s.lv.ug : 0);
+export const hands = (s: State): number => (s.phase === 'winter' ? K.UG * s.lv.ug * (s.has.w_ta ? mainframeMult(s) : 1) : 0);
 
 export function learn(s: State, p: Point): void {
   if (s.phase !== 'lab') return;
@@ -1226,7 +1298,8 @@ export function known(s: State, i: number): boolean {
   if (t === undefined) return false;
   return s.ds !== 'drift' || s.t - t < K.FADE;
 }
-export const probeCost = (s: State): number => Math.ceil(K.PROBE * DS[s.ds].val);
+/** a probe costs PROBE samples' worth of signal, so it stays a choice as signal grows */
+export const probeCost = (s: State): number => Math.ceil(K.PROBE * DS[s.ds].val * labMult(s));
 /** pay to reveal sample i's label; false if not allowed or not affordable */
 export function probe(s: State, i: number): boolean {
   if (!hiddenMode(s) || known(s, i) || s.scene) return false;
@@ -1305,8 +1378,12 @@ export function buy(s: State, id: UpgradeId): boolean {
   const u = UP.find(x => x.id === id);
   if (s.scene || !u || !visible(s, u)) return false;
   const c = cost(s, u);
-  if (s[u.cur] < c) return false;
-  s[u.cur] -= c;
+  if (funds(s, u) < c) return false;
+  if (u.cur === 'grads') {
+    // the oldest students graduate (and with two, one drops out)
+    s.enrolled.splice(0, c);
+    s.lv.gs -= c;
+  } else s[u.cur] -= c;
   if (u.once) {
     s.has[u.id] = true;
     if (u.ds) choose(s, u.ds);
@@ -1317,6 +1394,10 @@ export function buy(s: State, id: UpgradeId): boolean {
   } else {
     s.lv[u.id]++;
     if (u.id === 'unit') addUnit(s);
+    if (u.id === 'gs') {
+      s.hired++;
+      s.enrolled.push(s.t);
+    }
     // a new student makes every sweep longer, so each starts over
     if (u.id === 'gs' && s.lv.gs <= 3) for (const n of Object.values(s.nets)) {
       delete n.sweep;
@@ -1387,7 +1468,7 @@ export function tick(s: State, dt: number, rnd: () => number): TickEvent[] {
     rv.t += dt;
     if (s.ds === spec.ds) rv.held = Math.max(0, rv.held + (accuracy(s) >= rv.target - 1e-9 ? dt : -dt));
     if (rv.held >= rv.need) {
-      const pay = spec.pay * hypeMult(s);
+      const pay = reviewPay(s, spec);
       s.signal += pay;
       s.life += pay;
       s.total += pay;
@@ -1480,6 +1561,8 @@ export const epochRate = (s: State): number => K.EPOCHS * K.WS ** Math.min(K.WS_
     Returns what was earned. */
 export function offline(s: State, sec: number): number {
   if (s.phase === 'spring') {
+    // time away counts toward graduation
+    s.enrolled = s.enrolled.map(t => t - sec);
     const g = citations(s) * sec;
     s.insight += g;
     return g;

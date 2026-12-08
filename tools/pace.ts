@@ -92,11 +92,14 @@ runs.forEach((r, i) => {
 
 if (opt.snap) {
   // Jump to presets: lab levels at each stage
-  const r = runs[0]!, lv = (o: BotRun['snap'][string]) => `[${o.cell},${o.gain},${o.patch}]`;
+  const r = runs[0]!, lv = (o: BotRun['snap'][string]) => `[${o.cell},${o.gain},${o.patch},${o.x}]`;
   const at = {
     or: r.snap.p_or, nand: r.snap.p_nand, cloud: r.snap.p_cloud, gap: r.snap.p_gap, drift: r.snap.p_drift,
-    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, rival: r.snap.lms, promise: r.snap.pr_open, demo: r.snap.xor, after: r.levels,
+    hebb: r.snap.hebb, ptron: r.snap.ptron, noisy: r.snap.noisy, rival: r.snap.lms, promise: r.snap.pr_open, demo: r.snap.xor,
   };
-  const body = Object.entries(at).filter(([, v]) => v).map(([k, v]) => `${k}:${lv(v!)}`).join(',');
-  console.log(`\nJump to presets for src/playtest.ts:\nexport const SNAP: Partial<Record<Stage, Levels>> = {${body}};`);
+  const end: BotRun['snap'][string] = { cell: r.levels.cell, gain: r.levels.gain, patch: r.levels.patch, x: C.LAB_TECH.length, income: 0 };
+  const body = Object.entries({ ...at, after: end }).filter(([, v]) => v).map(([k, v]) => `${k}:${lv(v!)}`).join(',');
+  // starting signal: half a minute of the lab's income at that stage, to one figure
+  const sig = Object.entries(at).filter(([, v]) => v).map(([k, v]) => `${k}: ${Number((30 * v!.income).toPrecision(1)).toExponential().replace('e+', 'e')}`).join(', ');
+  console.log(`\nJump to presets for src/playtest.ts:\nexport const SNAP: Partial<Record<Stage, Levels>> = {${body}};\nexport const SIG: Partial<Record<Stage, number>> = { ${sig} };`);
 }
