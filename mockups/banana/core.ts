@@ -1490,6 +1490,12 @@ function stepPlantation(s: State, dt: number, away: boolean): void {
     }
   }
   if (s.insured && !s.challenge) s.money -= plantCount(s) * 0.004 * dt;
+  // the blight, foretold
+  if (s.act === 2 && s.blight === -1 && !s.challenge) {
+    if (s.counted >= T.blightAt * 0.4) once(s, 'rumour1', 'Planters downriver talk of a fungus that kills banana plants. Nobody you know has seen it.');
+    if (s.counted >= T.blightAt * 0.7) once(s, 'rumour2', 'A plantation two valleys over has burned its fields. The fungus lives in the soil, they say, and only Gros Michel dies of it.');
+    if (s.counted >= T.blightAt * 0.9) once(s, 'rumour3', 'Your foreman found yellow leaves on the far hectare. He pulled the plants and said nothing more about it.');
+  }
   // the blight
   if (s.act === 2 && s.blight === -1 && s.counted >= T.blightAt && !s.challenge) {
     s.blight = 10;

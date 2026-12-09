@@ -148,10 +148,22 @@ function sampleFlows(): void {
 function line(what: string, perSecond: number, total: number): string { return `${what}: ${rate(perSecond)} a second, ${n(total)} in all.`; }
 function rate(x: number): string { return x < 10 ? (Math.round(x * 10) / 10).toString() : n(x); }
 /** The step that holds the rest back, in the order bananas move. */
+/** In Act 2, the cheaper way to pick more, a banana a second for a banana a second. */
+function pickHint(s: State): string {
+  const price = (id: string) => C.UPGRADES.find(u => u.id === id)!.cost(s).money ?? Infinity;
+  const ways = [
+    { id: 'picker', what: 'ten pickers', rate: 10 * C.T.pickerRate },
+    { id: 'crew', what: 'a monkey crew', rate: 10 * C.T.crewRate * (1 - C.T.crewEats) },
+  ].filter(w => C.UPGRADES.find(u => u.id === w.id)!.visible(s));
+  if (ways.length === 0) return '';
+  const [best] = ways.sort((a, b) => price(a.id) / a.rate - price(b.id) / b.rate);
+  return ` The cheapest way to pick more: ${best.what}, ${n(best.rate)} a second for ${C.dollars(price(best.id))}.`;
+}
+
 function slowest(s: State): string {
   if (s.act >= 4) return flows.counted < flows.made * 0.9 ? 'Counting is falling behind what is made.' : 'Counting keeps up with what is made.';
   const waiting = s.act === 1 ? C.fruiting(s) > 30 : flows.picked < C.growRate(s) * 0.9; // Act 1 has no plantation rate
-  if (waiting) return 'Picking is the slowest step: fruit waits on the plants.';
+  if (waiting) return `Picking is the slowest step: fruit waits on the plants.${s.act === 2 ? pickHint(s) : ''}`;
   if (flows.counted < flows.picked * 0.9) return 'Counting is the slowest step: picked bananas wait to be counted.';
   if (flows.sold + flows.used < flows.counted * 0.9) return 'Selling is the slowest step: counted bananas wait to be sold.';
   return 'Every step keeps up with the plants.';
