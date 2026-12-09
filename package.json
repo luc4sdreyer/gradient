@@ -21,7 +21,7 @@
     "tune": "node tools/tune.ts",
     "metrics": "node tools/metrics.ts",
     "build": "node tools/build.ts",
-    "check": "pnpm typecheck && pnpm test && pnpm test:e2e"
+    "check": "pnpm typecheck && pnpm test && pnpm test:e2e && pnpm test:dist"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
