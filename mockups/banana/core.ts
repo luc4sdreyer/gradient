@@ -49,6 +49,7 @@ export const T = {
   crewRate: 8,
   crewEats: 0.1,
   cutterRate: 2,         // spent plants a second, per cutter
+  cutPerClick: 20,       // spent plants one click of Cut clears, from Act 2
   packerRate: 20,
   unsorted: 0.7,         // price of a mixed crate
   labCycle: 120,
@@ -81,6 +82,7 @@ export const T = {
   // Act 4
   bananaKg: 0.12,
   kPerKg: 0.0033,        // kilograms of potassium in a kilogram of banana
+  recycleShare: 0.3,     // share of a spent banana's potassium that peel recycling returns
   heatPerKg: 1e-6,       // energy a second from a kilogram of stockpile (potassium-40)
   fabEnergy: 1.4e-4,       // energy a kilogram of matter takes to convert
   dosePer: 1e-7,         // sieverts a banana (0.1 µSv)
@@ -213,6 +215,7 @@ export interface State {
   picked: number;
   sold: number;
   rotted: number;
+  used: number;              // bananas baked into bread or made into products
   counting: number;          // index into COUNTING
   clerks: number;
   books: number;             // clerks on the books instead of counting
@@ -347,7 +350,7 @@ export function fresh(seed = 1, ng = 0, mutation: MutationId = null, keep: Varie
   const two = ng > 0;
   const plant = (): Plant => ({ grow: 0, bunch: T.bunch * (mutation === 'gravity' ? 0.8 : 1), size: 1, pup: 0 });
   return {
-    v: 2, t: 0, seed, act: 1, money: 0, income: 0, buckets: [], counted: 0, picked: 0, sold: 0, rotted: 0,
+    v: 2, t: 0, seed, act: 1, money: 0, income: 0, buckets: [], counted: 0, picked: 0, sold: 0, rotted: 0, used: 0,
     counting: two ? 1 : 0, clerks: 0, books: 0,
     plants: two ? [plant(), plant()] : [plant()],
     pups: 0, slots: two ? 2 : 1, policy: 'one',
@@ -521,6 +524,8 @@ export const UPGRADES: Upgrade[] = [
   { id: 'clerk', name: 'Hire a ledger clerk', desc: `Counts ${CLERK_RATE} more a second, or keeps the books.`, max: 40,
     cost: s => ({ money: cents(s, 15000 * 1.3 ** lvl(s, 'clerk')) }), visible: s => s.counting >= 3 && s.counting < 6 && s.picked >= 8000,
     apply: s => { s.clerks++; } },
+  { id: 'daybook', name: 'Keep a daybook', desc: 'Write down how many bananas grow, are picked, counted, sold and lost each second.',
+    cost: () => ({ money: 2500 }), visible: s => s.sold >= 50, apply: () => {} },
   { id: 'hand', name: 'Pick a hand', desc: 'Each pick takes fifteen bananas.',
     cost: () => ({ money: 600 }), visible: s => s.picked >= 60 && s.act <= 2,
     apply: () => {} },
@@ -686,8 +691,6 @@ export const UPGRADES: Upgrade[] = [
     cost: () => ({ kg: 5e11 }), visible: s => s.act === 4 && s.fabs > 0, apply: () => {} },
   { id: 'extract', name: 'Potassium extraction', desc: 'Three times the potassium out of matter.', max: 2,
     cost: s => ({ kg: 1e13 * 100 ** lvl(s, 'extract') }), visible: s => s.act === 4 && has(s, 'recycle'), apply: () => {} },
-  { id: 'ksynth', name: 'Potassium synthesis', desc: 'Energy builds potassium from lighter elements.',
-    cost: () => ({ kg: 1e16 }), visible: s => s.act === 4 && s.seen.kshort === true, apply: () => {} },
   { id: 'heat', name: 'Decay-heat engines', desc: 'A quarter more energy from the stockpile’s potassium-40.', max: 12,
     cost: s => ({ kg: 1e13 * 30 ** lvl(s, 'heat') }), visible: s => s.act === 4 && s.fabs > 0, apply: () => {} },
   { id: 'genetics', name: 'Genetics lab', desc: 'Edit traits directly, with research and seeds.',
@@ -751,7 +754,7 @@ export function pay(s: State, c: Cost): void {
   if (c.kg) {
     const n = c.kg * (1 + 5 * sampleError(s)) / bananaKg(s);
     s.stock = Math.max(0, s.stock - n);
-    if (has(s, 'recycle')) s.kstock += c.kg * T.kPerKg * 0.3;
+    if (has(s, 'recycle')) s.kstock += c.kg * T.kPerKg * T.recycleShare;
     s.peels += n;
   }
 }
@@ -822,7 +825,8 @@ function startGrowing(s: State, p: Plant): void {
 }
 
 export function cut(s: State): number {
-  if (s.act >= 2) { const n = s.x; s.x = 0; s.g += n; s.cutTotal += n; return n; }
+  // on a plantation one click clears a batch, not the whole estate: cutting at scale is a job to hire for
+  if (s.act >= 2) { const n = Math.min(s.x, T.cutPerClick); s.x -= n; s.g += n; s.cutTotal += n; return n; }
   let n = 0;
   for (let i = s.plants.length - 1; i >= 0; i--) {
     const p = s.plants[i];
@@ -877,6 +881,7 @@ export function bake(s: State): number {
   for (let i = 0; i < s.ovens.length; i++) {
     if (s.ovens[i] > 0) continue;
     if (!takeCounted(s, 'brown', T.breadIn)) break;
+    s.used += T.breadIn;
     s.ovens[i] = T.breadTime;
     n++;
   }
@@ -1554,7 +1559,7 @@ function stepCompany(s: State, dt: number): void {
     const rate = 2000 * 3 ** (L - 1) * dt;
     let n: number;
     if (p.input === 'plants') { n = Math.min(s.cutTotal, rate / 100); s.cutTotal -= n; n *= 100; }
-    else { n = takeUpTo(s, p.input, rate); s.peels += n; }
+    else { n = takeUpTo(s, p.input, rate); s.peels += n; s.used += n; }
     s.money += n * T.basePrice * p.value * eff * bananaIndex(s) * 0.5;
   }
   // futures
@@ -1625,7 +1630,6 @@ function stepPlanet(s: State, dt: number): void {
     if (fab > 0 && kgOut < fab * 0.5) once(s, 'kshort', 'The fabricators are short of potassium. Matter has little of it; bananas need a lot.');
     if (s.matter[mi] <= 0) { s.matter[mi] = 0; say(s, `The ${m.name.toLowerCase()} is all bananas now.`); }
   }
-  if (has(s, 'ksynth')) { const e = s.energy * 0.2 * dt; s.energy -= e; s.kstock += e * 1e-3; }
   s.energy += energyRate(s) * dt;
   if (s.storm > -240) s.storm = Math.max(-240, s.storm - dt);
   // radiation

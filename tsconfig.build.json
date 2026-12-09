@@ -6,5 +6,7 @@
     "rewriteRelativeImportExtensions": true,
     "rootDir": "src",
     "outDir": "dist/src"
-  }
+  },
+  // the page only: the mockups are checked by tsconfig.json but not built
+  "include": ["src"]
 }

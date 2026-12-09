@@ -22,7 +22,11 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Saved;
-      if (saved.s?.v === 2) { catchUp(saved.s, (Date.now() - saved.at) / 1000); return saved.s; }
+      if (saved.s?.v === 2) {
+        saved.s.used ??= 0; // added after the first v2 saves: same shape otherwise, so no new save version
+        catchUp(saved.s, (Date.now() - saved.at) / 1000);
+        return saved.s;
+      }
     }
   } catch { /* a broken save starts over */ }
   return C.fresh((Math.random() * 2 ** 31) | 0);
@@ -94,9 +98,69 @@ function scale(size: number): string {
   return 'smaller than anything with a name';
 }
 
+/** Why "On hand" is empty, when it is: the player otherwise sees only zeros. */
+function handEmpty(s: State): string {
+  if (s.act > 3) return '';
+  const h = C.onHand(s);
+  if (h.green + h.yellow + h.spotted + h.brown >= 1) return '';
+  if (C.uncounted(s) >= 1) return `Nothing counted on hand: ${n(C.uncounted(s))} picked bananas are waiting to be counted. Only counted bananas can be sold.`;
+  if (s.act === 1) {
+    if (C.fruiting(s) >= 1) return 'Nothing on hand: the bananas are on the plant, waiting to be picked.';
+    const next = Math.min(...s.plants.filter(p => p.grow > 0).map(p => p.grow));
+    return isFinite(next) ? `Nothing on hand: the plants are still growing. The next bunch is ready in ${dur(next)}.` : 'Nothing on hand.';
+  }
+  if (s.onPlant >= 1) return `Nothing on hand: ${n(s.onPlant)} bananas are on the plants, waiting to be picked.`;
+  return `Nothing on hand: the plants are still growing. They give about ${rate(C.growRate(s))} bananas a second as they finish.`;
+}
+
+/** How the plantation gets more plants: pups spread into free land only while they are all let grow. */
+function pupLine(s: State): string {
+  const room = C.capacity(s) - C.plantCount(s);
+  if (room < 1) return 'The land is full. Buy and clear more jungle for more plants.';
+  if (s.policy === 'one') return `${n(room)} places are free, but each plant keeps only one pup, so nothing spreads into them. Let all pups grow to fill them.`;
+  return `Pups are spreading into the ${n(room)} free places, about ${rate(C.plantCount(s) / C.T.pupEvery)} new plants a second.`;
+}
+
+// ---------- the daybook: flows a second, measured from the running totals over game time ----------
+
+type Flow = 'picked' | 'counted' | 'sold' | 'used' | 'rotted' | 'made';
+const FLOWS: Flow[] = ['picked', 'counted', 'sold', 'used', 'rotted', 'made'];
+const flows: Record<Flow, number> = { picked: 0, counted: 0, sold: 0, used: 0, rotted: 0, made: 0 };
+let flowFrom: { t: number; key: string; v: Record<Flow, number> } | null = null;
+const totals = (s: State): Record<Flow, number> =>
+  ({ picked: s.picked, counted: s.counted, sold: s.sold, used: s.used, rotted: s.rotted, made: s.counted + s.pile });
+/** Smoothed over about five game seconds. An act change or a challenge resets it: the totals jump there. */
+function sampleFlows(): void {
+  const key = `${s.act}/${s.challenge ?? ''}/${s.ng}`;
+  const now = totals(s);
+  if (!flowFrom || flowFrom.key !== key || s.t < flowFrom.t) {
+    flowFrom = { t: s.t, key, v: now };
+    for (const f of FLOWS) flows[f] = 0;
+    return;
+  }
+  const dt = s.t - flowFrom.t;
+  if (dt < 1) return;
+  const k = Math.min(1, dt / 5);
+  for (const f of FLOWS) flows[f] += (Math.max(0, now[f] - flowFrom.v[f]) / dt - flows[f]) * k;
+  flowFrom = { t: s.t, key, v: now };
+}
+/** A daybook line: the rate now and the total so far. */
+function line(what: string, perSecond: number, total: number): string { return `${what}: ${rate(perSecond)} a second, ${n(total)} in all.`; }
+function rate(x: number): string { return x < 10 ? (Math.round(x * 10) / 10).toString() : n(x); }
+/** The step that holds the rest back, in the order bananas move. */
+function slowest(s: State): string {
+  if (s.act >= 4) return flows.counted < flows.made * 0.9 ? 'Counting is falling behind what is made.' : 'Counting keeps up with what is made.';
+  const waiting = s.act === 1 ? C.fruiting(s) > 30 : flows.picked < C.growRate(s) * 0.9; // Act 1 has no plantation rate
+  if (waiting) return 'Picking is the slowest step: fruit waits on the plants.';
+  if (flows.counted < flows.picked * 0.9) return 'Counting is the slowest step: picked bananas wait to be counted.';
+  if (flows.sold + flows.used < flows.counted * 0.9) return 'Selling is the slowest step: counted bananas wait to be sold.';
+  return 'Every step keeps up with the plants.';
+}
+
 const PANELS: Panel[] = [
   { id: 'hand', title: 'On hand', acts: [1, 3], show: s => s.picked > 0, rows: [
     { html: ripeHtml, cls: 'ripe' },
+    { show: s => handEmpty(s) !== '', cls: 'mute', text: handEmpty },
     { show: s => s.coldCap > 0, text: s => s.won.ripeonly || s.seen.ms_ripen ? `Ripening rooms: ${n(s.cold)} of ${n(s.coldCap)} green bananas. They run on a schedule.` : `Ripening rooms: ${n(s.cold)} of ${n(s.coldCap)} green bananas${s.gassing > 0 ? ', gassing…' : '.'}`,
       buttons: [btn('Store green bananas', C.store, s => s.cold < s.coldCap && C.onHand(s).green >= 1, s => !s.won.ripeonly && !s.seen.ms_ripen),
         btn('Gas them', C.gas, s => s.cold >= 1 && s.gassing <= 0, s => !s.won.ripeonly && !s.seen.ms_ripen)] },
@@ -112,6 +176,22 @@ const PANELS: Panel[] = [
       return `Buyers take about ${d < 10 ? d.toFixed(1) : n(d)} yellow bananas a second at this price.${full}${cyc}`;
     } },
     { show: s => s.packers > 0, cls: 'mute', text: s => `${plural(s.packers, 'packer')} sort ${n(s.packers * C.T.packerRate)} bananas a second. The rest go in mixed crates, for 30% less.` },
+  ] },
+  { id: 'flows', title: 'The daybook', acts: [1, 6], show: s => s.bought.daybook !== undefined, rows: [
+    { show: s => s.act <= 3, text: s => {
+      const h = C.onHand(s);
+      const on = s.act === 1 ? C.fruiting(s) : s.onPlant;
+      return `Right now: ${n(on)} on the plants, ${n(C.uncounted(s))} picked but not counted, ${n(h.green + h.yellow + h.spotted + h.brown)} counted on hand.`;
+    } },
+    { show: s => s.act >= 4, text: s => `Right now: ${n(s.stock)} counted in the stockpile, ${n(s.pile)} not yet counted.` },
+    { show: s => s.act >= 2 && s.act <= 3, text: s => `Growing: ${rate(C.growRate(s))} bananas a second.` },
+    { show: s => s.act <= 3, text: s => line('Picked', flows.picked, s.picked) },
+    { text: s => line('Counted', flows.counted, s.counted) },
+    { show: s => s.act <= 3, text: s => line(s.act === 3 ? 'Sold or shipped' : 'Sold', flows.sold, s.sold) },
+    { show: s => s.act <= 3 && (s.ovens.length > 0 || Object.keys(s.factories).length > 0), text: s => line(s.act === 3 ? 'Made into bread and products' : 'Baked', flows.used, s.used) },
+    { show: s => s.act <= 3, text: s => line('Rotted', flows.rotted, s.rotted) },
+    { show: s => s.act >= 4, text: () => `Made: ${rate(flows.made)} a second.` },
+    { cls: 'mute', text: slowest },
   ] },
   { id: 'plants', title: 'Plants', acts: [1, 1], show: s => s.seen.cut === true || s.plants.length > 1 || C.spent(s) > 0, rows: [
     { text: s => {
@@ -148,7 +228,7 @@ const PANELS: Panel[] = [
     { text: s => `${plural(s.ha, 'hectare')} cleared${s.jungle >= 1 ? `, ${plural(s.jungle, 'hectare')} of jungle` : ''}. Room for ${n(C.capacity(s))} plants.` },
     { text: s => `${n(C.plantCount(s))} plants: ${n(s.g)} growing, ${n(s.f)} fruiting, ${n(s.x)} spent. ${n(s.onPlant)} bananas on the plants.` },
     { show: s => s.act === 2, cls: 'mute', text: s => `Picking ${n(C.pickRate(s))} a second; the plants could give ${n(C.growRate(s))}.` },
-    { show: s => s.act === 2, buttons: [btn('Cut down spent plants', C.cut, s => C.spent(s) > 0),
+    { show: s => s.act === 2, text: pupLine, buttons: [btn(`Cut down ${C.T.cutPerClick} spent plants`, C.cut, s => C.spent(s) > 0),
       btn('Keep one pup', s => C.setPolicy(s, 'one'), s => s.policy !== 'one' && s.bought.letgrow !== undefined), btn('Let all pups grow', s => C.setPolicy(s, 'all'), s => s.policy !== 'all' && s.bought.letgrow !== undefined)] },
     { show: s => s.ha >= 1, text: s => `${n(s.density)} plants a hectare${C.crowding(s) < 0.999 ? `; crowding costs ${pct(1 - C.crowding(s))} of the fruit` : ''}.`,
       buttons: [btn('Fewer', s => C.setDensity(s, s.density - 100), s => s.density > 1000), btn('More', s => C.setDensity(s, s.density + 100), s => s.density < C.T.haPlants)] },
@@ -425,6 +505,7 @@ function restart(next: State): void {
   upButtons.clear();
   lastAct = -1;
   lastSaid = -1;
+  flowFrom = null;
   save();
   draw();
 }
@@ -516,6 +597,7 @@ function draw(): void {
   mk.classList.toggle('gone', !(s.monkey > 0));
   mk.disabled = !(s.monkey > 0);
 
+  sampleFlows();
   drawPanels();
   drawShop();
   drawEnd();

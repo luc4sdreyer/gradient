@@ -12,7 +12,8 @@ prestige is planned for the ending, about 10 hours in (docs/act-2-design.md).
 
 ## Commands
 
-- `pnpm check`: type check, unit tests, golden pacing test and browser checks. Run before every commit.
+- `pnpm check`: type check, unit tests, golden pacing test and browser checks (on the sources and on
+  the built page). Run before every commit.
 - `pnpm test:dist`: the browser checks against the built page. Run after touching the build or imports.
 - `pnpm test`: fast, Node only. `pnpm test:e2e`: headless Chromium.
 - `pnpm pace [--set "<js with core as C>"] [--snap] [--write-baseline]`: pacing report.

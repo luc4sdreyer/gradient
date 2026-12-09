@@ -334,11 +334,13 @@ The same stack as Gradient: TypeScript with no build step, a pure `core.ts` hold
 | Where | This document | The mockup | Why |
 | --- | --- | --- | --- |
 | Workers (19, 20) | Hired one at a time | Pickers, packers and the monkey crew come in tens | One at a time, the plantation outgrew anything a player would click |
+| Cutting (19) | Cutters cut finished plants | From Act 2, one click of Cut clears 20 spent plants | Clearing the whole plantation with one click left nothing for cutters to do, and nobody hired them |
 | Counting | (not specified) | Takes the freshest bananas first | Oldest first meant everything counted was already brown, and Act 2 spiralled |
 | Ripening rooms (27) | Store green bananas | Rooms are bought: the first holds 5,000 bananas, and each more triples the capacity | A choice made while building, not yet tested against unlimited rooms |
 | Estates abroad (Act 3) | — | Each adds a fixed area, twice the last one | Doubling the land you own made every hectare from Act 2 a multiplier on the rest of the game, so playing Act 2 slowly finished the game sooner |
 | Challenges | From Act 2 | Any time in Acts 2–3, from one hectare, under Act 2's rules; the goal is 100,000 bananas | Locked to before the Blight, a slow player could miss all eight for good |
 | Breeding filters (54) | The player sets the rule | Keeps a child only if it out-yields the best so far, and leaves the seeds for the next edit | The filter is automation, and it was starving the edits, which cost seeds too |
+| Potassium scarcity (58) | Potassium becomes the binding input in Act 4 | It never binds: the crust holds about six times what bananas need, and extraction (×3, twice) and the low-potassium edit bank enough for the mantle and core. Potassium synthesis was removed, since nothing was left for it to do | Making it bind would be an Act 4 redesign, left until the late acts are playtested |
 | Act 4 | — | The stockpile's decay heat is the fabricators' energy | Spending kilograms slows growth: hold versus spend, as with the Seeds |
 | Splitting (75) | Energy, more for smaller bananas | Each split costs 0.6% more than the last. The universe's energy stops growing in Act 6, except through Vacuum energy, and space holds five minutes of it. The Splitting array and Vacuum energy cost research | Act 6 otherwise ran in twenty minutes |
 | Interface | One column; the last five log lines; times to afford in tooltips | The game on the left, the log (six lines) and shop on the right; times to afford in the shop's text | Nothing moves under the pointer: lines keep their space once they appear and only grow, the shop closes gaps only once the pointer leaves it, and new lines wait while the pointer is on a button |
