@@ -213,3 +213,33 @@ function worth(s: State, u: Upgrade): boolean {
     default: return s.act >= 4 ? share(s, u) < 0.2 : key(s, u) || share(s, u) < 0.5; // from Act 4 the stockpile is also the engine: keep most of it
   }
 }
+
+// ---------- the pacing record ----------
+
+/** What a whole bot game looked like: when each act began, each upgrade was first bought and each
+ *  challenge was won, in whole seconds of game time. The golden pacing test compares it with a baseline. */
+export interface Pace {
+  acts: Record<string, number>;
+  end: number | null;
+  challenges: Record<string, number>;
+  firstBuy: Record<string, number>;
+  never: string[];
+}
+export function pace(seed = 1, clicks = 4, hours = 16): Pace {
+  const s = C.fresh(seed);
+  const b = bot(clicks, true);
+  const p: Pace = { acts: { 1: 0 }, end: null, challenges: {}, firstBuy: {}, never: [] };
+  const end = hours * 3600;
+  while (s.t < end && !s.ended) {
+    C.step(s, dtFor(s));
+    tick(s, b);
+    const at = Math.round(s.t);
+    if (!s.challenge && !(s.act in p.acts)) p.acts[s.act] = at;
+    // purchases inside a challenge are undone when it ends
+    if (!s.challenge) for (const id of Object.keys(s.bought)) if (!(id in p.firstBuy)) p.firstBuy[id] = at;
+    for (const c of C.CHALLENGES) if (s.won[c.id] && !(c.id in p.challenges)) p.challenges[c.id] = at;
+  }
+  if (s.ended) p.end = Math.round(s.t);
+  p.never = C.UPGRADES.filter(u => !(u.id in p.firstBuy)).map(u => u.id);
+  return p;
+}

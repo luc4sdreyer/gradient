@@ -167,7 +167,7 @@ const PANELS: Panel[] = [
       buttons: [btn('Culture another variety', C.cycleLab, s => C.knownVarieties(s).length > 1), btn('Plant them out', C.plantOut, s => s.plantlets >= 2)] },
     { show: s => s.bought.breeding !== undefined, text: s => `Cross ${knownName(s, s.breedA)} with ${knownName(s, s.breedB)} for 5 seeds.`,
       buttons: [btn('Mother', s => { s.breedA++; }), btn('Father', s => { s.breedB++; }), btn('Breed', C.breed, s => s.seeds >= 5)] },
-    { show: s => s.filter > 0, cls: 'mute', text: s => `The breeding filter keeps only children with more than ${s.filter.toFixed(2)}× fruit.` },
+    { show: s => s.filter > 0, cls: 'mute', text: s => `The breeding filter keeps only children with more than ${s.filter.toFixed(2)}× fruit. ${C.seedReserve(s) > 0 ? ` It leaves ${plural(C.seedReserve(s), 'seed')} for your next edit.` : ''}` },
   ] },
   { id: 'blight', title: 'The blight', acts: [2, 2], show: s => s.blight > 0, rows: [
     { text: s => `${n(Math.max(0, s.blight))} Gros Michel infected; ${n(s.crop.gros ?? 0)} left.${s.won.onevariety ? ' Quarantine slows it.' : ''}`,
@@ -271,7 +271,19 @@ function build(spec: Panel): Live {
   return { spec, sec, h2, rows };
 }
 
+// While the pointer is on a button in the game column, a line or button that unlocks above it waits to appear,
+// since it would push the button away. Reveals below it go ahead. They appear once the pointer moves off.
+let hovered: HTMLElement | null = null;
+$('main').addEventListener('pointerover', e => { hovered = (e.target as Element).closest('button'); });
+$('main').addEventListener('pointerleave', () => { hovered = null; });
+/** True if `e` comes before the button under the pointer, so revealing it would move that button. */
+function wouldPush(e: HTMLElement, under: HTMLElement | null): boolean {
+  return under !== null && (e.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
 function drawPanels(): void {
+  // a button that has gone, or been hidden, holds nothing (no event fires if the mouse stays still)
+  const under = hovered && hovered.isConnected && hovered.offsetParent !== null && !hovered.classList.contains('gone') ? hovered : null;
   for (const spec of PANELS) {
     const on = s.act >= spec.acts[0] && s.act <= spec.acts[1] && !s.ended;
     let lp = live.get(spec.id);
@@ -280,6 +292,7 @@ function drawPanels(): void {
     setText(lp.h2, typeof spec.title === 'string' ? spec.title : spec.title(s));
     for (const r of lp.rows) {
       const show = r.spec.show ? r.spec.show(s) : true;
+      if (show && !r.seen && wouldPush(r.p, under)) continue; // a new line would push the button under the pointer: wait
       if (show) r.seen = true;
       r.p.hidden = !r.seen;           // not yet unlocked: no space
       r.p.classList.toggle('gone', !show); // unlocked, nothing to say now: keep the space
@@ -288,6 +301,7 @@ function drawPanels(): void {
       else if (r.spec.text) setText(r.text, r.spec.text(s));
       for (const bt of r.btns) {
         const vis = bt.spec.show ? bt.spec.show(s) : true;
+        if (vis && !bt.seen && wouldPush(bt.b, under)) continue;
         if (vis) bt.seen = true;
         bt.b.hidden = !bt.seen;
         bt.b.classList.toggle('gone', !vis);
@@ -385,7 +399,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-speed]'))
   b.onclick = () => { speed = Number(b.dataset.speed); draw(); };
 $('cash').onclick = () => {
   // ten times what you have of each currency in play, or a start
-  if (s.act <= 3) s.money = Math.max(s.money * 10, 10000);
+  if (s.act <= 3) s.money = Math.max(s.money * 10, 1e6); // in cents: at least $10,000
   if (s.act >= 3) s.research = Math.max(s.research * 10, 1e4);
   if (s.act >= 4) s.stock = Math.max(s.stock * 10, 1e15);
   if (s.act === 5) s.energy = Math.max(s.energy * 10, C.energyRate(s) * 600);
