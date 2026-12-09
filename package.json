@@ -17,6 +17,7 @@
     "test:dist": "pnpm build && GRADIENT_ROOT=dist playwright test --project=checks",
     "shots": "playwright test --project=shots",
     "pace": "node tools/pace.ts",
+    "pace:banana": "node mockups/banana/pace.ts",
     "tune": "node tools/tune.ts",
     "metrics": "node tools/metrics.ts",
     "build": "node tools/build.ts",

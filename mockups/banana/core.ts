@@ -89,6 +89,7 @@ export const T = {
   c: 1,                  // light-years a cosmic year
   systemBananas: 1.7e31, // bananas in a converted star system, at size 1
   horizon: 1.6e10,       // light-years: no count from beyond
+  systemGrowth: 0.005,   // the share of seeded systems that seed another each second, on suitable worlds
   convTime: 300,         // seconds to convert a seeded system
 
   // Act 6
@@ -611,9 +612,11 @@ export const UPGRADES: Upgrade[] = [
     apply: s => { say(s, 'You can test the plantation under harder rules now.'); } },
 
   // --- Act 3 ---
-  { id: 'estate', name: 'Buy an estate abroad', desc: 'Doubles your land, cleared and planted.', max: 60,
+  { id: 'estate', name: 'Buy an estate abroad', desc: 'Land abroad, cleared and planted. Each estate is twice the last.', max: 60,
     cost: s => ({ money: cents(s, 3e9 * 2.35 ** lvl(s, 'estate')) }), visible: s => act(s, 3),
-    apply: s => { const add = Math.max(10, s.ha); s.ha += add; if (s.irrigated) s.irrigated += add; } },
+    // a fixed size, doubling each time: doubling the land you own would make every hectare bought in Act 2 a
+    // multiplier on the rest of the game, and reward playing Act 2 slowly
+    apply: s => { const add = 11 * 2 ** (lvl(s, 'estate') - 1); s.ha += add; if (s.irrigated || s.won.desert) s.irrigated += add; } },
   { id: 'ship', name: 'Buy a reefer ship', desc: 'Carries green bananas to a city on one of your routes.', max: 5000,
     cost: s => ({ money: cents(s, 1e6 * 1.12 ** lvl(s, 'ship')) }), visible: s => act(s, 3) && s.routes.some(r => r >= 0),
     apply: s => { addShip(s); } },
@@ -706,7 +709,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'dyson', name: 'Dyson peel', desc: 'A shell of peels around every seeded star: energy for everything.', max: 100,
     cost: s => ({ kg: 1e23 * 3 ** lvl(s, 'dyson') }), visible: s => s.act >= 5 && s.act <= 5 && s.systems >= 3, apply: s => { s.dyson++; } },
   { id: 'deeptime', name: 'Research: deep time', desc: 'Ten times as many years pass out there each second.', max: 7,
-    cost: s => ({ research: s.rBase * 60 * 2.2 ** lvl(s, 'deeptime') }), visible: s => s.act === 5 && s.systems >= 1, apply: s => { s.cosmicYears *= 10; } },
+    cost: s => ({ research: s.rBase * 60 * 2.8 ** lvl(s, 'deeptime') }), visible: s => s.act === 5 && s.systems >= 1, apply: s => { s.cosmicYears *= 10; } },
   { id: 'r-pods', name: 'Research: faster pods', desc: 'Pods fly at half the speed of light.', cost: s => ({ research: s.rBase * 600 }), visible: s => s.act === 5 && has(s, 'sails'), apply: () => {} },
 
   // --- Act 6 ---
@@ -1087,6 +1090,11 @@ export const EDITS = [
 export function editCost(s: State, id: string): { research: number; seeds: number } {
   const n = s.edits[id] ?? 0;
   return { research: 2e4 * 4 ** n * ((TRAITS as readonly string[]).includes(id) ? 50 : 1), seeds: 5 + 5 * n };
+}
+/** Seeds the breeding filter leaves alone: what the cheapest edit not yet made would cost. */
+export function seedReserve(s: State): number {
+  const open = EDITS.filter(e => (s.edits[e.id] ?? 0) < e.max).map(e => editCost(s, e.id).seeds);
+  return open.length ? Math.min(...open) : 0;
 }
 export function edit(s: State, id: string): boolean {
   const e = EDITS.find(x => x.id === id);
@@ -1625,9 +1633,10 @@ function stepPlanet(s: State, dt: number): void {
   if (s.dose >= 1e8) once(s, 'geiger', 'A Geiger counter by the stockpile has started to click.');
   if (s.dose >= 1e10) once(s, 'regulators', 'Regulators have come to look at the stockpile. They brought their own lunch.');
   if (s.dose >= 1e14) once(s, 'glow', 'The stockpile glows faintly at night.');
-  // breeding filters: cross the two best, keep the child only if it beats them
+  // breeding filters: cross the two best, keep the child only if it beats them. The filter is automation, so it
+  // keeps back the seeds for the cheapest edit not yet made: it never starves a choice the player makes by hand
   if (s.filter > 0) s.filterT -= dt;
-  if (s.filter > 0 && s.seeds >= 5 && s.filterT <= 0) {
+  if (s.filter > 0 && s.seeds >= 5 + seedReserve(s) && s.filterT <= 0) {
     s.filterT = 60;
     const best = [...knownVarieties(s)].sort((a, b) => b.yield - a.yield);
     s.seeds -= 5;
@@ -1667,7 +1676,7 @@ function stepCosmos(s: State, dt: number): void {
   if (s.won.sector1 && s.systems > 0) {
     const reach = Math.min(4.6e10, s.R + podSpeed(s) * T.c * s.cosmicYears * dt);
     const maxN = stars(reach);
-    s.systems = Math.min(maxN, s.systems * (1 + 0.005 * climateOk(s) * (1 + 0.02 * s.rings) * dt));
+    s.systems = Math.min(maxN, s.systems * (1 + T.systemGrowth * climateOk(s) * (1 + 0.02 * s.rings) * dt));
     s.R = s.systems >= maxN * 0.999 ? reach : Math.max(s.R, radiusFor(s.systems));
   }
   // conversion
