@@ -71,6 +71,27 @@ describe('challenges', () => {
   });
 });
 
+describe('Act 2: cutting', () => {
+  test('one click of Cut clears a batch, not the whole plantation, so cutters are worth hiring', () => {
+    const s = played(x => x.act >= 2 && x.ha >= 1).s;
+    s.x = 10 * C.T.cutPerClick;
+    assert.equal(C.cut(s), C.T.cutPerClick);
+    assert.equal(s.x, 9 * C.T.cutPerClick);
+  });
+});
+
+describe('the daybook', () => {
+  test('bread and products add to the total of bananas used, so the daybook can show them', () => {
+    const s = played(x => x.act >= 2 && x.ovens.length > 0 && x.ha >= 1).s;
+    const before = s.used;
+    s.buckets.push({ age: C.T.ripe.rot * 0.95, counted: 30, uncounted: 0 });
+    s.ovens = s.ovens.map(() => 0);
+    const loaves = C.bake(s);
+    assert.ok(loaves > 0);
+    assert.equal(s.used - before, loaves * C.T.breadIn);
+  });
+});
+
 describe('Act 3: estates', () => {
   test('an estate adds the same land however much you own, so Act 2’s hectares are not a multiplier', () => {
     const small = clone(played(x => x.act >= 3).s), big = clone(small);
