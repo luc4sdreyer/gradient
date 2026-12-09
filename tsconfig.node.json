@@ -5,5 +5,5 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node"]
   },
-  "include": ["tools", "test", "e2e", "playwright.config.ts", "src/globals.d.ts"]
+  "include": ["tools", "mockups/banana/bot.ts", "test", "e2e", "playwright.config.ts", "src/globals.d.ts"]
 }

@@ -5,5 +5,5 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["src"]
+  "include": ["src", "mockups/banana/core.ts", "mockups/banana/autoplay.ts", "mockups/banana/main.ts"]
 }
